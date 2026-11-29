@@ -191,6 +191,31 @@ public class NPCInspectionManager : MonoBehaviour
     public TextMeshProUGUI dialogueContentText;
     public CanvasGroup dialogueCanvasGroup;
 
+    [Header("=== LỜI THOẠI PHẢN ỨNG CỦA PLAYER KHI GẶP ĐỘT BIẾN ===")]
+    [Tooltip("Tên hiển thị của người chơi khi thốt lên câu cảm thán")]
+    public string playerSpeakerName = "Officer";
+
+    [Tooltip("10 câu cảm thán giật gân, hoảng sợ ngẫu nhiên của Player khi gặp NPC đột biến")]
+    [TextArea(1, 2)]
+    public string[] playerMutantReactions = new string[]
+    {
+        "What the hell is wrong with this guy?!",
+        "Oh god, that thing is NOT human!",
+        "Jesus Christ! Stay back from the glass!",
+        "No, no, no... look at its body!",
+        "What in god's name am I looking at?!",
+        "Shit! Hit the deny switch, NOW!",
+        "My hands are shaking... that's an anomaly!",
+        "Back off! Do NOT come near this booth!",
+        "Holy shit! How did that thing walk up here?!",
+        "Keep the gate locked! Do NOT let it inside!"
+    };
+
+    [Tooltip("10 file voice tương ứng với 10 câu cảm thán của Player (tự nạp từ Assets/Phu-Asset/Audio/PlayerVoice/)")]
+    public AudioClip[] playerReactionVoices;
+
+    private List<int> unusedPlayerReactionIndices = new List<int>();
+
     [Header("=== TRẠNG THÁI HIỆN TẠI ===")]
     public int currentNPCIndex = -1;
     public bool isInspectionActive = false;
@@ -224,6 +249,7 @@ public class NPCInspectionManager : MonoBehaviour
         EnsureDialogueUI();
         EnsureUniqueDialoguesAssigned();
         EnsureVoiceClipsAssigned();
+        EnsurePlayerReactionVoicesAssigned();
         EnsureDocumentTexturesAssigned();
 
         bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
@@ -659,6 +685,66 @@ public class NPCInspectionManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Tự động nạp 10 file voice cảm thán của Player khi gặp NPC đột biến
+    /// </summary>
+    public void EnsurePlayerReactionVoicesAssigned()
+    {
+        if (playerMutantReactions == null || playerMutantReactions.Length == 0) return;
+        if (playerReactionVoices == null || playerReactionVoices.Length < playerMutantReactions.Length)
+        {
+            playerReactionVoices = new AudioClip[playerMutantReactions.Length];
+        }
+
+        for (int i = 0; i < playerMutantReactions.Length; i++)
+        {
+            if (playerReactionVoices[i] == null)
+            {
+                string fileNum = (i + 1).ToString("D2");
+                playerReactionVoices[i] = LoadAudioFromPath($"Assets/Phu-Asset/Audio/PlayerVoice/Reaction_{fileNum}.wav");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lấy ngẫu nhiên 1 câu cảm thán hoảng sợ của Player (không lặp lại cho tới khi dùng hết cả 10 câu)
+    /// </summary>
+    public void TriggerPlayerMutantReaction(out float displayDuration)
+    {
+        displayDuration = 3.2f;
+        if (playerMutantReactions == null || playerMutantReactions.Length == 0) return;
+
+        if (unusedPlayerReactionIndices.Count == 0)
+        {
+            for (int i = 0; i < playerMutantReactions.Length; i++)
+            {
+                unusedPlayerReactionIndices.Add(i);
+            }
+        }
+
+        int pick = UnityEngine.Random.Range(0, unusedPlayerReactionIndices.Count);
+        int idx = unusedPlayerReactionIndices[pick];
+        unusedPlayerReactionIndices.RemoveAt(pick);
+
+        string reactionText = playerMutantReactions[idx];
+        AudioClip reactionClip = (playerReactionVoices != null && idx < playerReactionVoices.Length)
+            ? playerReactionVoices[idx]
+            : null;
+
+        displayDuration = (reactionClip != null && reactionClip.length > 0f)
+            ? Mathf.Max(2.8f, reactionClip.length + 0.8f)
+            : 3.2f;
+
+        // Phát giọng Player ở dạng 2D (nghe ngay trong đầu/bốt gác) khác biệt hẳn giọng 3D của NPC ngoài cửa kính
+        if (reactionClip != null)
+        {
+            if (AudioManager.instance != null) AudioManager.instance.PlaySFX(reactionClip);
+            else AudioSource.PlayClipAtPoint(reactionClip, Camera.main != null ? Camera.main.transform.position : transform.position, 1.0f);
+        }
+
+        ShowDialogue(string.IsNullOrEmpty(playerSpeakerName) ? "Officer" : playerSpeakerName, reactionText, displayDuration, null);
     }
 
     private static bool IsBoomerProfile(NPCInspectionProfile npc)
@@ -1843,8 +1929,26 @@ public class NPCInspectionManager : MonoBehaviour
         float arriveShowTime = (arriveVoice != null && arriveVoice.length > 0) ? Mathf.Max(4.5f, arriveVoice.length + 1.2f) : 5.0f;
         ShowDialogue(currentProfile.npcName, firstLine, arriveShowTime, arriveVoice);
 
-        // Chờ hết câu thoại đầu tiên + nghỉ trước khi bắt đầu chuỗi thanh minh
-        yield return new WaitForSeconds(arriveShowTime + 3.0f);
+        // Chờ hết câu thoại đầu tiên + nghỉ ngắn
+        yield return new WaitForSeconds(arriveShowTime + 1.2f);
+
+        // Nếu NPC này là ĐỘT BIẾN -> Player thốt lên 1 câu cảm thán giật gân/hoảng sợ ngẫu nhiên!
+        bool isCurrentMutant = currentProfile.isMutant;
+        if (!isCurrentMutant && currentNPCObject != null)
+        {
+            NPCDogBarkBehavior dogBark = currentNPCObject.GetComponentInChildren<NPCDogBarkBehavior>();
+            if (dogBark != null && dogBark.isMutant) isCurrentMutant = true;
+        }
+
+        if (isCurrentMutant && isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null && currentNPCObject.activeInHierarchy)
+        {
+            TriggerPlayerMutantReaction(out float reactionDur);
+            yield return new WaitForSeconds(reactionDur + 1.5f);
+        }
+        else
+        {
+            yield return new WaitForSeconds(1.8f);
+        }
 
         string[] defenseLines = currentProfile.GetEffectiveDefenseDialogues();
         int lineIdx = 0;

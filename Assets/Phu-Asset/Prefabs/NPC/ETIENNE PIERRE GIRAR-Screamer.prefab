@@ -7996,8 +7996,8 @@ MonoBehaviour:
   maxFlickerIntensity: 1.6
   cameraShakeIntensity: 0.22
   cameraJoltDegrees: 18
-  dutchTiltDegrees: 28
-  dutchHoldDuration: 9
+  dutchTiltDegrees: 25
+  dutchHoldDuration: 7
   dutchRecoverDuration: 2
   secondThrowIntensityMultiplier: 1.65
   screamShriekSound: {fileID: 8300000, guid: 5d0f19e894ac5c54fa2840ed1f23c394, type: 3}

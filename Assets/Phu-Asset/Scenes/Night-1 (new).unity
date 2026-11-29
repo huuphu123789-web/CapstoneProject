@@ -8810,9 +8810,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NPCInspectionManager
   npcQueue:
-  - npcName: Le Van Dat
+  - npcName: Vu Quan Huy
     isMutant: 1
-    npcPrefab: {fileID: 6039426732363062861, guid: 8e5f1b2c4a9348d3902f5a6b7c8d9e1f, type: 3}
+    npcPrefab: {fileID: 7388692901140893145, guid: 2f3df71f95c194286b93d653469872be, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     dialogueOnArrive: 
@@ -8849,9 +8849,9 @@ MonoBehaviour:
     defenseVoiceClips: []
     voiceApproveClip: {fileID: 0}
     voiceDenyClip: {fileID: 0}
-  - npcName: Vu Quan Huy
+  - npcName: Le Van Dat
     isMutant: 1
-    npcPrefab: {fileID: 7388692901140893145, guid: 2f3df71f95c194286b93d653469872be, type: 3}
+    npcPrefab: {fileID: 6039426732363062861, guid: 8e5f1b2c4a9348d3902f5a6b7c8d9e1f, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     dialogueOnArrive: 
@@ -8969,6 +8969,19 @@ MonoBehaviour:
   dialogueNameText: {fileID: 0}
   dialogueContentText: {fileID: 0}
   dialogueCanvasGroup: {fileID: 0}
+  playerSpeakerName: Officer
+  playerMutantReactions:
+  - What the hell is wrong with this guy?!
+  - Oh god, that thing is NOT human!
+  - Jesus Christ! Stay back from the glass!
+  - No, no, no... look at its body!
+  - What in god's name am I looking at?!
+  - Shit! Hit the deny switch, NOW!
+  - My hands are shaking... that's an anomaly!
+  - Back off! Do NOT come near this booth!
+  - Holy shit! How did that thing walk up here?!
+  - Keep the gate locked! Do NOT let it inside!
+  playerReactionVoices: []
   currentNPCIndex: -1
   isInspectionActive: 0
   isCurrentNPCAtDesk: 0
@@ -149170,8 +149183,8 @@ MonoBehaviour:
   enableRandomPatrolBark: 1
   minPatrolBarkDelay: 8
   maxPatrolBarkDelay: 18
-  alertBarkClip: {fileID: 8300000, guid: 56a92b834b9d142c8a9b0966338d2f98, type: 3}
-  aggressiveBarkClip: {fileID: 8300000, guid: 56a92b834b9d142c8a9b0966338d2f98, type: 3}
+  alertBarkClip: {fileID: 8300000, guid: f992066167d2140279c6f541be6de5d4, type: 3}
+  aggressiveBarkClip: {fileID: 8300000, guid: f992066167d2140279c6f541be6de5d4, type: 3}
   barkVolume: 1
 --- !u!1 &6656639467280229127
 GameObject:

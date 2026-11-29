@@ -458,14 +458,18 @@ public class NPCCrawlerBehavior : NPCBaseBehavior
 
         scareObject.SetActive(true);
         Transform scareTransform = scareObject.transform;
-
-        // Ensure start position is STRICTLY the behind point
+        scareTransform.SetParent(null, true);
         scareTransform.position = startFlyPos;
 
-        // Trigger jumpscare animation
+        // Tắt Collider & NavMeshAgent để bay thẳng vào ống kính không bị cản bởi tường/bàn
+        foreach (var col in scareObject.GetComponentsInChildren<Collider>(true)) col.enabled = false;
+        foreach (var nav in scareObject.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>(true)) nav.enabled = false;
+
+        // Trigger jumpscare animation (tắt RootMotion để không kéo lệch vị trí)
         Animator anim = scareObject.GetComponentInChildren<Animator>();
         if (anim != null)
         {
+            anim.applyRootMotion = false;
             anim.enabled = true;
             anim.Play(0, 0, 0f);
         }
@@ -474,6 +478,9 @@ public class NPCCrawlerBehavior : NPCBaseBehavior
         PlayerController pc = FindAnyObjectByType<PlayerController>();
         bool wasPcEnabled = (pc != null && pc.enabled);
         if (pc != null) pc.enabled = false;
+
+        Camera cam = Camera.main ?? FindAnyObjectByType<Camera>();
+        Unity.Cinemachine.CinemachinePanTilt panTilt = FindAnyObjectByType<Unity.Cinemachine.CinemachinePanTilt>();
 
         // Find face/head transform on the monster (HeadTarget, frontface, head)
         Transform monsterFace = FindDeepChild(scareTransform, "HeadTarget");
@@ -484,65 +491,82 @@ public class NPCCrawlerBehavior : NPCBaseBehavior
         // Play loud jumpscare screech
         PlaySound(jumpscareRoarSound, 1.0f);
 
-        // Precompute initial head position
+        // Khoảng cách bám sát mặt camera + dịch phải & xuống nhẹ để mặt quái nằm chính giữa khung hình
+        float effectiveLatchDist = Mathf.Clamp(faceLatchDistance, 0.38f, 0.55f);
+        Vector2 screenCenterFix = new Vector2(0.09f, -0.10f);
+
         Vector3 initialHeadOffset = (monsterFace != null)
             ? (monsterFace.position - scareTransform.position)
-            : (scareTransform.up * 1.5f);
+            : (scareTransform.up * 1.45f);
         Vector3 startHeadPos = startFlyPos + initialHeadOffset;
 
         float elapsed = 0f;
+        float duration = Mathf.Max(0.15f, flyDuration);
 
         // HIGH-SPEED AIRBORNE FLIGHT STRAIGHT INTO PLAYER'S CAMERA LENS
-        while (elapsed < flyDuration)
+        while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / flyDuration);
+            float t = Mathf.Clamp01(elapsed / duration);
+            float easeIn = t * t;
 
-            GetPlayerCameraOrHead(out Vector3 eyePos, out Vector3 camFwd);
+            Vector3 eyePos = cam != null ? cam.transform.position : PlayerCameraJumpscarePoint.GetJumpscarePosition(0f);
+            Vector3 camFwd = cam != null ? cam.transform.forward : Vector3.forward;
+            Vector3 camUp = cam != null ? cam.transform.up : Vector3.up;
+            Vector3 camRight = cam != null ? cam.transform.right : Vector3.right;
+            Vector3 targetFacePos = eyePos + camFwd * effectiveLatchDist + camRight * screenCenterFix.x + camUp * screenCenterFix.y;
 
-            // Target position: right in front of camera lens / PlayerCameraJumpscarePoint
-            Vector3 targetFacePos = PlayerCameraJumpscarePoint.GetJumpscarePosition(faceLatchDistance);
+            Vector3 currentFacePos = Vector3.Lerp(startHeadPos, targetFacePos, easeIn);
+            scareTransform.rotation = Quaternion.LookRotation(-camFwd, camUp);
 
-            // Straight direct flight into the camera
-            Vector3 currentFacePos = Vector3.Lerp(startHeadPos, targetFacePos, t);
-
-            // Orient monster facing DIRECTLY into camera lens
-            Vector3 toCamera = (eyePos - currentFacePos);
-            if (toCamera.sqrMagnitude > 0.0001f)
-            {
-                scareTransform.rotation = Quaternion.LookRotation(toCamera.normalized);
-            }
-
-            // Align root so the FACE hits exactly at currentFacePos
             Vector3 headOffset = (monsterFace != null)
                 ? (monsterFace.position - scareTransform.position)
-                : (scareTransform.up * 1.5f);
+                : (scareTransform.up * 1.45f);
             scareTransform.position = currentFacePos - headOffset;
 
             yield return null;
         }
 
-        // IMPACT: Trigger violent Cinemachine screen shake
+        // IMPACT: Trigger violent screen shake
         TriggerCameraShake();
 
-        // LATCH ON SCREEN: Thrashing violently right in front of player's face
+        // LATCH ON SCREEN: Gắn thẳng làm con của Camera.main để bám chặt giữa khung hình không bị lệch!
+        if (cam != null)
+        {
+            scareTransform.SetParent(cam.transform, true);
+        }
+
         float scareElapsed = 0f;
         while (scareElapsed < faceScareDuration)
         {
             scareElapsed += Time.deltaTime;
 
-            Vector3 jitter = Random.insideUnitSphere * 0.02f;
-            Vector3 targetFacePos = PlayerCameraJumpscarePoint.GetJumpscarePosition(faceLatchDistance) + jitter;
+            if (panTilt != null)
+            {
+                panTilt.PanAxis.Value += Random.Range(-3.5f, 3.5f);
+                panTilt.TiltAxis.Value = Mathf.Clamp(panTilt.TiltAxis.Value + Random.Range(-2.5f, 2.5f), -70f, 70f);
+            }
 
-            scareTransform.rotation = PlayerCameraJumpscarePoint.GetJumpscareRotation();
+            if (cam != null)
+            {
+                Vector3 jitter = Random.insideUnitSphere * 0.02f;
+                Vector3 targetFacePos = cam.transform.position
+                    + cam.transform.forward * effectiveLatchDist
+                    + cam.transform.right * screenCenterFix.x
+                    + cam.transform.up * screenCenterFix.y
+                    + jitter;
+                scareTransform.rotation = Quaternion.LookRotation(-cam.transform.forward, cam.transform.up);
 
-            Vector3 headOffset = (monsterFace != null)
-                ? (monsterFace.position - scareTransform.position)
-                : (scareTransform.up * 1.5f);
-            scareTransform.position = targetFacePos - headOffset;
+                Vector3 headOffset = (monsterFace != null)
+                    ? (monsterFace.position - scareTransform.position)
+                    : (scareTransform.up * 1.45f);
+                scareTransform.position = targetFacePos - headOffset;
+            }
 
             yield return null;
         }
+
+        scareTransform.SetParent(null, true);
 
         if (pc != null && wasPcEnabled) pc.enabled = true;
     }
