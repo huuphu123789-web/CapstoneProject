@@ -1309,6 +1309,11 @@ public class NPCInspectionManager : MonoBehaviour
     public void ApproveCurrentNPC()
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+
+        // Nếu NPC Glitch đang lì lợm không chịu đi sau khi bị Deny -> không cho bấm Approve nhầm
+        NPCWeirdBehaviors refusingGlitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (refusingGlitch != null && refusingGlitch.IsRefusingToLeave) return;
+
         hasDecisionBeenMade = true;
 
         StopDefenseDialogueLoop();
@@ -1361,6 +1366,38 @@ public class NPCInspectionManager : MonoBehaviour
     public void RejectCurrentNPC()
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+
+        // KIỂM TRA NPC GLITCH: Bấm Deny không đuổi được -> phải rút súng ra mới chịu bỏ chạy!
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null && glitch.isAnomaly && glitch.requireGunToFlee)
+        {
+            PlayerGun gun = PlayerGun.GetPlayerGun();
+            bool isGunDrawn = gun != null && gun.gameObject.activeInHierarchy && !gun.IsHolstered;
+
+            if (!isGunDrawn)
+            {
+                StopDefenseDialogueLoop();
+                glitch.StartRefusingToLeave();
+
+                string refuseText = (LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese)
+                    ? "Không... Tao KHÔNG đi đâu... Thử rút súng ra mà đuổi tao xem!"
+                    : "No... I'm NOT leaving... Pull your gun if you dare!";
+                ShowDialogue(currentProfile != null ? currentProfile.npcName : "Glitch Mutant", refuseText, 4.5f, null);
+
+                if (gateBuzzerSound != null && AudioManager.instance != null)
+                {
+                    AudioManager.instance.PlaySFX(gateBuzzerSound);
+                }
+
+                Debug.Log("[NPCInspectionManager] NPC Glitch lì lợm không chịu đi khi bấm Deny! Cần rút súng ra để dọa nó bỏ chạy.");
+                return;
+            }
+            else
+            {
+                glitch.StopRefusingAndFlee();
+            }
+        }
+
         hasDecisionBeenMade = true;
 
         StopDefenseDialogueLoop();
@@ -1450,12 +1487,50 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Khi người chơi rút súng ra để dọa NPC Glitch đang lì lợm sau khi bị bấm Deny -> NPC hoảng sợ bỏ chạy!
+    /// </summary>
+    public void OnGlitchScaredByGun()
+    {
+        if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+        hasDecisionBeenMade = true;
+
+        StopDefenseDialogueLoop();
+
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null)
+        {
+            glitch.StopRefusingAndFlee();
+        }
+
+        AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveDenyClip() : null;
+        string scaredText = (LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese)
+            ? "Áaaa!! Đừng bắn!! Tôi đi ngay đây!!"
+            : "Aaargh!! Don't shoot!! I'm leaving!!";
+        float dur = (voice != null && voice.length > 0) ? Mathf.Max(3.5f, voice.length + 1.0f) : 3.5f;
+        ShowDialogue(currentProfile != null ? currentProfile.npcName : "Glitch Mutant", scaredText, dur, voice);
+
+        if (correctDecisionChime != null && AudioManager.instance != null)
+        {
+            AudioManager.instance.PlaySFX(correctDecisionChime);
+        }
+
+        Debug.Log("[NPCInspectionManager] Người chơi đã rút súng -> NPC Glitch hoảng sợ bỏ chạy!");
+        StartCoroutine(MutantFleesRoutine());
+    }
+
+    /// <summary>
     /// Khi NPC bị người chơi bắn hạ bằng súng
     /// </summary>
     public void OnNPCShot()
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
+
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null)
+        {
+            glitch.StopRefusingAndFlee();
+        }
 
         StopDefenseDialogueLoop();
         HideDialogue();

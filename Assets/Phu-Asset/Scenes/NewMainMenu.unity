@@ -721,6 +721,74 @@ MonoBehaviour:
   highlightedColor: {r: 1, g: 1, b: 1, a: 1}
   pressedColor: {r: 0.8509804, g: 0.8509804, b: 0.8509804, a: 1}
   disabledColor: {r: 0.8509804, g: 0.8509804, b: 0.8509804, a: 1}
+--- !u!1 &786549382
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 786549384}
+  - component: {fileID: 786549383}
+  m_Layer: 0
+  m_Name: LevelManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &786549383
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 786549382}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e8e430d9a5af42018e629a0daba719d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelManager
+  mainMenuSceneName: NewMainMenu
+  levels: []
+  fadeOutDuration: 0.45
+  minLoadingDisplayTime: 1.2
+  fadeInDuration: 0.85
+  loadingTips:
+  - 'TIP: Inspect both the ID Card and Surrender Confirm on the Secure Control Panel
+    before deciding.'
+  - "TIP: Listen closely to the guard dog \u2014 more than 3 barks means an anomaly
+    is at the gate."
+  - 'TIP: Watch for unnatural posture, floating bodies, or strange voices outside
+    the booth.'
+  - 'TIP: Press ESC anytime to adjust graphics, audio, or rebind your controls.'
+  defaultLoadingBackground: {fileID: 21300000, guid: 56f353e509b174e2787e7afb5385465a, type: 3}
+  backgroundDarkenAlpha: 0.45
+  loadingCanvas: {fileID: 0}
+  loadingCanvasGroup: {fileID: 0}
+  backgroundImageUI: {fileID: 0}
+  darkenOverlayUI: {fileID: 0}
+  titleText: {fileID: 0}
+  subtitleText: {fileID: 0}
+  tipText: {fileID: 0}
+  percentText: {fileID: 0}
+  progressBarFill: {fileID: 0}
+--- !u!4 &786549384
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 786549382}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 99.12065, y: 5.15018, z: 80.65491}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &787082028
 GameObject:
   m_ObjectHideFlags: 0
@@ -2674,7 +2742,7 @@ GameObject:
   - component: {fileID: 2129638654}
   - component: {fileID: 2129638653}
   m_Layer: 0
-  m_Name: Circle
+  m_Name: Moon
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2748,12 +2816,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2129638652}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.5, z: 0, w: 0.8660254}
+  m_LocalRotation: {x: -0, y: 0.5, z: -0, w: 0.8660254}
   m_LocalPosition: {x: -93.2, y: 28.6, z: -97.4}
   m_LocalScale: {x: 2.9967, y: 9.2121, z: 3}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1943205435722167296}
   m_LocalEulerAnglesHint: {x: 0, y: 60, z: 0}
 --- !u!4 &179348211020625098
 Transform:
@@ -3147,6 +3215,7 @@ Transform:
   - {fileID: 1334939314032427387}
   - {fileID: 3909027200183191819}
   - {fileID: 1766285070688022632}
+  - {fileID: 2129638654}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1943444586204942785
@@ -4650,4 +4719,4 @@ SceneRoots:
   - {fileID: 1922766397}
   - {fileID: 1004528400}
   - {fileID: 1094644052}
-  - {fileID: 2129638654}
+  - {fileID: 786549384}

@@ -223,7 +223,8 @@ public class PlayerInteract : MonoBehaviour
                         if (showInteractHints)
                         {
                             string keyLabel = KeybindManager.GetKeyDisplayName(GameAction.Interact);
-                            hitText.text = $"<color=#FFDD44>[{keyLabel}]</color> {interactable.promptMessage}";
+                            string translatedPrompt = LocalizationManager.Translate(interactable.promptMessage);
+                            hitText.text = $"<color=#FFDD44>[{keyLabel}]</color> {translatedPrompt}";
                             hitText.gameObject.SetActive(true);
                         }
                         else

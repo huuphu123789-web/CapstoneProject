@@ -33,10 +33,21 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
     public float minSpasmInterval = 0.8f;
     public float maxSpasmInterval = 3f;
 
+    [Header("=== Lì Lợm Khi Bị Từ Chối (Cần Rút Súng Đuổi) ===")]
+    [Tooltip("Bật = Bấm Deny không đuổi được NPC Glitch; người chơi phải rút súng ra thì nó mới hoảng sợ bỏ chạy.")]
+    public bool requireGunToFlee = true;
+    [Tooltip("Mức độ giật mạnh hơn khi đang lì lợm chống đối sau khi bị bấm Deny")]
+    public float refusalJitterMultiplier = 1.8f;
+    [Tooltip("Độ trễ ngắn (giây) sau khi rút súng để người chơi kịp thấy súng trước khi NPC hoảng sợ bỏ chạy")]
+    public float gunScareReactionDelay = 0.35f;
+
+    public bool IsRefusingToLeave { get; private set; }
+
     private Vector3 originalLocalPos;
     private Quaternion originalHeadRot;
     private float spasmTimer;
     private float soundTimer;
+    private float gunDrawnElapsed;
 
     protected override void Awake()
     {
@@ -83,13 +94,61 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
     public void StopInspection()
     {
         isInspecting = false;
+        IsRefusingToLeave = false;
+        gunDrawnElapsed = 0f;
         if (headBone != null) headBone.localRotation = originalHeadRot;
         transform.localPosition = originalLocalPos;
+    }
+
+    /// <summary>
+    /// Kích hoạt trạng thái lì lợm không chịu đi khi bị bấm Deny -> giật mạnh hơn và chờ người chơi rút súng.
+    /// </summary>
+    public void StartRefusingToLeave()
+    {
+        IsRefusingToLeave = true;
+        gunDrawnElapsed = 0f;
+        PlayStyleSpecificSound();
+        StartCoroutine(TriggerSingleSpasm());
+    }
+
+    /// <summary>
+    /// Kết thúc trạng thái lì lợm để chuẩn bị bỏ chạy khi thấy người chơi rút súng.
+    /// </summary>
+    public void StopRefusingAndFlee()
+    {
+        StopInspection();
     }
 
     protected override void Update()
     {
         base.Update();
+
+        // Nếu đang lì lợm sau khi bị Deny -> kiểm tra người chơi đã rút súng ra chưa
+        if (IsRefusingToLeave && isInspecting)
+        {
+            PlayerGun gun = PlayerGun.GetPlayerGun();
+            bool isGunDrawn = gun != null && gun.gameObject.activeInHierarchy && !gun.IsHolstered;
+            if (isGunDrawn)
+            {
+                gunDrawnElapsed += Time.deltaTime;
+                if (gunDrawnElapsed >= gunScareReactionDelay)
+                {
+                    if (NPCInspectionManager.instance != null)
+                    {
+                        NPCInspectionManager.instance.OnGlitchScaredByGun();
+                    }
+                    else
+                    {
+                        StopRefusingAndFlee();
+                    }
+                    return;
+                }
+            }
+            else
+            {
+                gunDrawnElapsed = 0f;
+            }
+        }
 
         // GIẬT GIẶT & ÂM THANH GIẬT
         if (!isAnomaly || !isInspecting) return;
@@ -98,7 +157,8 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
 
         if (currentGlitchStyle == GlitchStyle.RandomSpasm)
         {
-            spasmTimer -= Time.deltaTime;
+            float rate = IsRefusingToLeave ? 2.0f : 1.0f;
+            spasmTimer -= Time.deltaTime * rate;
             if (spasmTimer <= 0)
             {
                 StartCoroutine(TriggerSingleSpasm());
@@ -110,7 +170,7 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
             if (soundTimer <= 0)
             {
                 PlayStyleSpecificSound();
-                soundTimer = soundInterval + Random.Range(-0.05f, 0.08f);
+                soundTimer = (IsRefusingToLeave ? soundInterval * 0.65f : soundInterval) + Random.Range(-0.05f, 0.08f);
             }
         }
     }
@@ -119,28 +179,32 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
     {
         if (!isAnomaly || !isInspecting) return;
 
+        float mult = IsRefusingToLeave ? refusalJitterMultiplier : 1.0f;
+        float posAmt = positionJitterAmount * mult;
+        float rotAmt = rotationJitterAmount * mult;
+
         if (currentGlitchStyle == GlitchStyle.ContinuousJitter)
         {
-            transform.localPosition = originalLocalPos + Random.insideUnitSphere * positionJitterAmount;
+            transform.localPosition = originalLocalPos + Random.insideUnitSphere * posAmt;
 
             if (headBone != null)
             {
                 headBone.localRotation = originalHeadRot * Quaternion.Euler(
-                    Random.Range(-rotationJitterAmount, rotationJitterAmount),
-                    Random.Range(-rotationJitterAmount, rotationJitterAmount),
-                    Random.Range(-rotationJitterAmount, rotationJitterAmount)
+                    Random.Range(-rotAmt, rotAmt),
+                    Random.Range(-rotAmt, rotAmt),
+                    Random.Range(-rotAmt, rotAmt)
                 );
             }
         }
         else if (currentGlitchStyle == GlitchStyle.ViolentShake)
         {
-            float shakeX = Mathf.Sin(Time.time * 50f) * positionJitterAmount * 2f;
-            float shakeZ = Mathf.Cos(Time.time * 45f) * positionJitterAmount * 2f;
+            float shakeX = Mathf.Sin(Time.time * 50f) * posAmt * 2f;
+            float shakeZ = Mathf.Cos(Time.time * 45f) * posAmt * 2f;
             transform.localPosition = originalLocalPos + new Vector3(shakeX, 0, shakeZ);
 
             if (headBone != null)
             {
-                float headRoll = Mathf.Sin(Time.time * 40f) * rotationJitterAmount * 1.5f;
+                float headRoll = Mathf.Sin(Time.time * 40f) * rotAmt * 1.5f;
                 headBone.localRotation = originalHeadRot * Quaternion.Euler(0, 0, headRoll);
             }
         }

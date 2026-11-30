@@ -620,16 +620,17 @@ public class SettingManager : MonoBehaviour
     {
         if (languageDropdown == null) return;
 
-        List<string> languages = new List<string>() { "English", "Vietnamese" };
+        // Chỉ hiển thị 3 chữ cái đầu của tên ngôn ngữ (ENG / VIE)
+        List<string> languages = new List<string>() { "ENG", "VIE" };
         languageDropdown.ClearOptions();
         languageDropdown.AddOptions(languages);
 
         int savedLangIndex = PlayerPrefs.GetInt("LanguageIndex", 0);
         languageDropdown.onValueChanged.RemoveListener(SetLanguage);
-        languageDropdown.value = savedLangIndex;
+        languageDropdown.value = Mathf.Clamp(savedLangIndex, 0, languages.Count - 1);
         languageDropdown.RefreshShownValue();
         languageDropdown.onValueChanged.AddListener(SetLanguage);
-        SetLanguage(savedLangIndex);
+        SetLanguage(languageDropdown.value);
     }
 
     public void SetLanguage(int index)
@@ -638,10 +639,7 @@ public class SettingManager : MonoBehaviour
         string lang = index == 1 ? "Vietnamese" : "English";
         PlayerPrefs.SetString("Language", lang);
 
-        if (LocalizationManager.Instance != null)
-        {
-            LocalizationManager.Instance.ChangeLanguage(lang);
-        }
+        LocalizationManager.GetOrCreate().ChangeLanguage(lang);
     }
 
     // ================= 12. PAUSE MENU & IN-GAME ACTIONS =================

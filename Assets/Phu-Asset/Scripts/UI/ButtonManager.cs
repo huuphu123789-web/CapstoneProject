@@ -86,26 +86,22 @@ public class ButtonManager : MonoBehaviour
 
     public void StartGame()
     {
-        if (SceneFader.Instance != null)
-        {
-            if (!string.IsNullOrEmpty(targetSceneName) && Application.CanStreamedLevelBeLoaded(targetSceneName))
-            {
-                SceneFader.Instance.FadeToScene(targetSceneName, fadeOutDuration, fadeInDuration);
-            }
-            else
-            {
-                SceneFader.Instance.FadeToScene(1, fadeOutDuration, fadeInDuration);
-            }
-        }
-        else
-        {
-            SceneManager.LoadScene(1);
-        }
+        // Chuyển màn qua LevelManager (có Loading Screen + Progress Bar + Fade + dọn RAM tự động)
+        string sceneToLoad = !string.IsNullOrEmpty(targetSceneName) ? targetSceneName : "Night-1 (new)";
+        LevelManager.Instance.StartNewGame(sceneToLoad);
     }
 
     public void Continue()
     {
-        
+        ResetSelectables(mainmenuPanel);
+        if (mainmenuPanel != null) mainmenuPanel.SetActive(false);
+
+        SaveSlotSelectionUI.GetOrCreate().Open(() =>
+        {
+            if (mainmenuPanel != null) mainmenuPanel.SetActive(true);
+            ResetSelectables(mainmenuPanel);
+            StartCoroutine(ClearSelectionNextFrame());
+        });
     }
 
      public void OpenSetting()

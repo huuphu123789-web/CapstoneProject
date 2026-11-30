@@ -8810,6 +8810,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NPCInspectionManager
   npcQueue:
+  - npcName: Pham Minh Tuan
+    isMutant: 1
+    npcPrefab: {fileID: 2476165617795640314, guid: 383088d79966d47e6b90823d8053134b, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
   - npcName: Vu Quan Huy
     isMutant: 1
     npcPrefab: {fileID: 7388692901140893145, guid: 2f3df71f95c194286b93d653469872be, type: 3}
@@ -8904,19 +8917,6 @@ MonoBehaviour:
   - npcName: Hoang Duc Anh
     isMutant: 0
     npcPrefab: {fileID: 2288981281749885502, guid: e7c210067f2d04e048a119d6b4042402, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: Pham Minh Tuan
-    isMutant: 1
-    npcPrefab: {fileID: 2476165617795640314, guid: 383088d79966d47e6b90823d8053134b, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     dialogueOnArrive: 

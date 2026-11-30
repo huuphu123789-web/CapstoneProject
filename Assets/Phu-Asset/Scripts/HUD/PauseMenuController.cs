@@ -295,6 +295,7 @@ public class PauseMenuController : MonoBehaviour
             PlayerPrefs.SetInt("QualityLevel", legacyQualityDropdown.value);
 
         PlayerPrefs.Save();
+        SaveSlotManager.SaveCurrentGame();
 
         if (TaskManager.instance != null)
         {
@@ -308,7 +309,7 @@ public class PauseMenuController : MonoBehaviour
         if (player != null && player.scene.name == "DontDestroyOnLoad") Destroy(player);
 
         string targetScene = GetValidMainMenuScene();
-        SceneManager.LoadScene(targetScene);
+        LevelManager.Instance.LoadLevel(targetScene);
     }
 
     private string GetValidMainMenuScene()
