@@ -68,6 +68,9 @@ public class PauseMenuController : MonoBehaviour
 
     void Update()
     {
+        // Đang bấm chọn phím mới trong tab Controls -> không đóng Pause Menu khi bấm ESC
+        if (KeybindManager.IsRebinding) return;
+
         bool escapePressed = false;
 #if ENABLE_INPUT_SYSTEM
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -292,6 +295,7 @@ public class PauseMenuController : MonoBehaviour
             PlayerPrefs.SetInt("QualityLevel", legacyQualityDropdown.value);
 
         PlayerPrefs.Save();
+        SaveSlotManager.SaveCurrentGame();
 
         if (TaskManager.instance != null)
         {
@@ -305,7 +309,7 @@ public class PauseMenuController : MonoBehaviour
         if (player != null && player.scene.name == "DontDestroyOnLoad") Destroy(player);
 
         string targetScene = GetValidMainMenuScene();
-        SceneManager.LoadScene(targetScene);
+        LevelManager.Instance.LoadLevel(targetScene);
     }
 
     private string GetValidMainMenuScene()

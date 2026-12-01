@@ -153,25 +153,22 @@ public class PlayerCameraJumpscarePoint : MonoBehaviour
     }
 
     /// <summary>
-    /// Lấy vị trí thế giới (World Position) đích mà quái vật jumpscare sẽ bay tới
+    /// Lấy vị trí thế giới (World Position) đích mà quái vật jumpscare sẽ bay tới (luôn bám chuẩn Camera.main đang hoạt động)
     /// </summary>
     public static Vector3 GetJumpscarePosition(float customDistance = -1f)
     {
+        Camera cam = Camera.main;
+        if (cam == null) cam = FindAnyObjectByType<Camera>();
+        if (cam != null)
+        {
+            float dist = (customDistance > 0f) ? customDistance : 0.42f;
+            return cam.transform.position + cam.transform.forward * dist;
+        }
+
         PlayerCameraJumpscarePoint pt = Instance;
         if (pt != null)
         {
-            if (customDistance > 0f && pt.transform.parent != null)
-            {
-                return pt.transform.parent.position + pt.transform.parent.forward * customDistance;
-            }
             return pt.transform.position;
-        }
-
-        Camera cam = Camera.main;
-        if (cam != null)
-        {
-            float dist = (customDistance > 0f) ? customDistance : 0.4f;
-            return cam.transform.position + cam.transform.forward * dist;
         }
 
         return Vector3.zero;
@@ -182,17 +179,13 @@ public class PlayerCameraJumpscarePoint : MonoBehaviour
     /// </summary>
     public static Quaternion GetJumpscareRotation()
     {
-        PlayerCameraJumpscarePoint pt = Instance;
-        if (pt != null && pt.transform.parent != null)
-        {
-            // Xoay mặt quái vật hướng thẳng vào ống kính (ngược chiều camera forward)
-            return Quaternion.LookRotation(-pt.transform.parent.forward, pt.transform.parent.up) * Quaternion.Euler(pt.rotationOffset);
-        }
-
         Camera cam = Camera.main;
+        if (cam == null) cam = FindAnyObjectByType<Camera>();
         if (cam != null)
         {
-            return Quaternion.LookRotation(-cam.transform.forward, cam.transform.up);
+            PlayerCameraJumpscarePoint pt = instance;
+            Quaternion offset = (pt != null) ? Quaternion.Euler(pt.rotationOffset) : Quaternion.identity;
+            return Quaternion.LookRotation(-cam.transform.forward, cam.transform.up) * offset;
         }
 
         return Quaternion.identity;

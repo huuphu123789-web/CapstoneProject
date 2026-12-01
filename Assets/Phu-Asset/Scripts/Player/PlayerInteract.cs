@@ -1,5 +1,9 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 /// <summary>
 /// Quản lý tương tác của người chơi qua Raycast từ Camera.
@@ -29,17 +33,25 @@ public class PlayerInteract : MonoBehaviour
 
     void Awake()
     {
-        playerRoot = transform.root;
+        GameObject p = GameObject.FindWithTag("Player");
+        playerRoot = (p != null) ? p.transform.root : transform.root;
     }
 
     void Start()
+    {
+        EnsureHitTextUI();
+    }
+
+    private void EnsureHitTextUI()
     {
         if (hitText == null)
         {
             TextMeshProUGUI[] tmps = FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include);
             foreach (var t in tmps)
             {
-                if (t.name.ToLower().Contains("hittext") || t.name.ToLower().Contains("interacttext"))
+                if (t == null) continue;
+                string lower = t.name.ToLowerInvariant();
+                if (lower.Contains("hittext") || lower.Contains("interacttext") || lower.Contains("interactprompt"))
                 {
                     hitText = t;
                     break;
@@ -47,16 +59,60 @@ public class PlayerInteract : MonoBehaviour
             }
         }
 
+        // Nếu trong Scene mới chưa tạo sẵn Text gợi ý tương tác -> tự tạo một Canvas gọn nhẹ
+        if (hitText == null)
+        {
+            Canvas targetCanvas = null;
+            Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                if (canvases[i] != null && canvases[i].isRootCanvas &&
+                    canvases[i].renderMode == RenderMode.ScreenSpaceOverlay &&
+                    !canvases[i].name.ToLowerInvariant().Contains("pause"))
+                {
+                    targetCanvas = canvases[i];
+                    break;
+                }
+            }
+
+            if (targetCanvas == null)
+            {
+                GameObject canvasGO = new GameObject("InteractPromptCanvas");
+                targetCanvas = canvasGO.AddComponent<Canvas>();
+                targetCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                targetCanvas.sortingOrder = 50;
+
+                CanvasScaler scaler = canvasGO.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+            }
+
+            GameObject textGO = new GameObject("InteractPromptText");
+            textGO.transform.SetParent(targetCanvas.transform, false);
+            hitText = textGO.AddComponent<TextMeshProUGUI>();
+
+            TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/Roboto-Bold SDF");
+            if (font == null) font = TMP_Settings.defaultFontAsset;
+            if (font != null) hitText.font = font;
+        }
+
         if (hitText != null)
         {
             RectTransform rt = hitText.rectTransform;
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(1f, 0.5f); // Neo cạnh phải chữ tại vị trí lệch trái tâm
-            rt.anchoredPosition = new Vector2(-20f, 0f); // Nằm lệch về bên trái tâm màn hình 20 pixel
-            rt.sizeDelta = new Vector2(600f, 60f);
-            hitText.alignment = TextAlignmentOptions.MidlineRight;
+            rt.pivot = new Vector2(1f, 1f); // Neo góc trên-phải của chữ ngay sát góc dưới-trái crosshair
+            rt.anchoredPosition = new Vector2(-18f, -18f); // Nằm gọn dưới góc trái tâm ngắm (crosshair)
+            rt.sizeDelta = new Vector2(420f, 40f);
+
+            hitText.fontSize = 20f; // Cỡ chữ vừa đủ thấy, gọn gàng
+            hitText.fontStyle = FontStyles.Bold;
+            hitText.color = new Color(0.96f, 0.96f, 0.96f, 0.95f);
+            hitText.alignment = TextAlignmentOptions.TopRight;
             hitText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            hitText.raycastTarget = false;
+            hitText.gameObject.SetActive(false);
         }
     }
 
@@ -93,7 +149,9 @@ public class PlayerInteract : MonoBehaviour
             foreach (var hit in hits)
             {
                 // Bỏ qua collider của chính bản thân người chơi
-                if (playerRoot != null && hit.collider.transform.root == playerRoot)
+                if (hit.collider.transform.root == transform.root ||
+                    hit.collider.transform.root.CompareTag("Player") ||
+                    (playerRoot != null && hit.collider.transform.root == playerRoot))
                 {
                     continue;
                 }
@@ -137,7 +195,8 @@ public class PlayerInteract : MonoBehaviour
                         }
                     }
 
-                    if (Input.GetKeyDown(KeyCode.E))
+                    bool interactPressed = KeybindManager.GetKeyDown(GameAction.Interact);
+                    if (interactPressed)
                     {
                         if (armAnimator != null)
                         {
@@ -163,7 +222,9 @@ public class PlayerInteract : MonoBehaviour
                     {
                         if (showInteractHints)
                         {
-                            hitText.text = $"<color=#FFDD44>[E]</color> {interactable.promptMessage}";
+                            string keyLabel = KeybindManager.GetKeyDisplayName(GameAction.Interact);
+                            string translatedPrompt = LocalizationManager.Translate(interactable.promptMessage);
+                            hitText.text = $"<color=#FFDD44>[{keyLabel}]</color> {translatedPrompt}";
                             hitText.gameObject.SetActive(true);
                         }
                         else

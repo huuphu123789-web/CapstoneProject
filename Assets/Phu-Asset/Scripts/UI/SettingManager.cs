@@ -93,6 +93,7 @@ public class SettingManager : MonoBehaviour
         SetupGameplaySettings();
         SetupUIScale();
         SetupLanguage();
+        SetupControlsRebindPanel();
     }
 
     void OnEnable()
@@ -101,6 +102,35 @@ public class SettingManager : MonoBehaviour
         SetupGameplaySettings();
         SetupUIScale();
         SetupLanguage();
+        SetupControlsRebindPanel();
+    }
+
+    private void SetupControlsRebindPanel()
+    {
+        // Đảm bảo nền SettingPanel đủ tối và đục để Mặt Trăng / Skybox / 3D không xuyên đè lên giao diện cài đặt
+        Image bgImg = GetComponent<Image>();
+        if (bgImg != null && bgImg.color.a < 0.85f)
+        {
+            bgImg.color = new Color(0.03f, 0.04f, 0.06f, 0.94f);
+        }
+
+        Transform[] children = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+        {
+            Transform t = children[i];
+            if (t == null) continue;
+            string lower = t.name.ToLowerInvariant();
+            if (lower == "panel_controls" || lower == "panelcontrols" || lower == "controlspanel")
+            {
+                ControlsRebindPanel rebind = t.GetComponent<ControlsRebindPanel>();
+                if (rebind == null)
+                {
+                    rebind = t.gameObject.AddComponent<ControlsRebindPanel>();
+                }
+                rebind.EnsureBuilt();
+                break;
+            }
+        }
     }
 
     // ================= 1. XỬ LÝ ÂM THANH =================
@@ -590,16 +620,17 @@ public class SettingManager : MonoBehaviour
     {
         if (languageDropdown == null) return;
 
-        List<string> languages = new List<string>() { "English", "Vietnamese" };
+        // Chỉ hiển thị 3 chữ cái đầu của tên ngôn ngữ (ENG / VIE)
+        List<string> languages = new List<string>() { "ENG", "VIE" };
         languageDropdown.ClearOptions();
         languageDropdown.AddOptions(languages);
 
         int savedLangIndex = PlayerPrefs.GetInt("LanguageIndex", 0);
         languageDropdown.onValueChanged.RemoveListener(SetLanguage);
-        languageDropdown.value = savedLangIndex;
+        languageDropdown.value = Mathf.Clamp(savedLangIndex, 0, languages.Count - 1);
         languageDropdown.RefreshShownValue();
         languageDropdown.onValueChanged.AddListener(SetLanguage);
-        SetLanguage(savedLangIndex);
+        SetLanguage(languageDropdown.value);
     }
 
     public void SetLanguage(int index)
@@ -608,10 +639,7 @@ public class SettingManager : MonoBehaviour
         string lang = index == 1 ? "Vietnamese" : "English";
         PlayerPrefs.SetString("Language", lang);
 
-        if (LocalizationManager.Instance != null)
-        {
-            LocalizationManager.Instance.ChangeLanguage(lang);
-        }
+        LocalizationManager.GetOrCreate().ChangeLanguage(lang);
     }
 
     // ================= 12. PAUSE MENU & IN-GAME ACTIONS =================
