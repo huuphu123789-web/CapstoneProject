@@ -119,16 +119,35 @@ public class NPCWeirdBehaviors : NPCBaseBehavior
         StopInspection();
     }
 
+    /// <summary>
+    /// Kiểm tra xem người chơi có đang cầm bất kỳ khẩu PlayerGun nào trên tay (chưa cất) hay không.
+    /// Quét toàn bộ PlayerGun đang active để tránh trường hợp PlayerGun.Instance trỏ nhầm khẩu súng khác trong scene.
+    /// </summary>
+    public static bool IsAnyPlayerGunDrawn()
+    {
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            PlayerGun g = allGuns[i];
+            if (g == null || !g.gameObject.activeInHierarchy) continue;
+            if (!g.IsHolstered)
+            {
+                return true;
+            }
+        }
+
+        PlayerGun primary = PlayerGun.GetPlayerGun();
+        return primary != null && primary.gameObject.activeInHierarchy && !primary.IsHolstered;
+    }
+
     protected override void Update()
     {
         base.Update();
 
-        // Nếu đang lì lợm sau khi bị Deny -> kiểm tra người chơi đã rút súng ra chưa
-        if (IsRefusingToLeave && isInspecting)
+        // Nếu đang lì lợm sau khi bị Deny -> kiểm tra người chơi đã rút súng ra chưa (không phụ thuộc isInspecting phòng trường hợp trigger zone tắt nhầm)
+        if (IsRefusingToLeave)
         {
-            PlayerGun gun = PlayerGun.GetPlayerGun();
-            bool isGunDrawn = gun != null && gun.gameObject.activeInHierarchy && !gun.IsHolstered;
-            if (isGunDrawn)
+            if (IsAnyPlayerGunDrawn())
             {
                 gunDrawnElapsed += Time.deltaTime;
                 if (gunDrawnElapsed >= gunScareReactionDelay)

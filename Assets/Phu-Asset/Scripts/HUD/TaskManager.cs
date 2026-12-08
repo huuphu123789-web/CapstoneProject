@@ -45,6 +45,8 @@ public class TaskManager : MonoBehaviour
     public bool quickTestGateInspection = false;
 
     [Header("=== GIAO DIỆN HIỂN THỊ (TASK HUD) ===")]
+    [Tooltip("Bật/Tắt danh sách Task ở góc trên trái (mặc định tắt để nhân vật tự nói dẫn dắt)")]
+    public bool showTopLeftTaskList = false;
     [Tooltip("Kéo TextMeshProUGUI hiển thị danh sách nhiệm vụ vào đây (nếu để trống script tự động tạo góc trái màn hình)")]
     public TextMeshProUGUI taskTextUI;
 
@@ -110,7 +112,7 @@ public class TaskManager : MonoBehaviour
         string currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLower();
         bool isMenu = currentScene.Contains("menu");
 
-        bool shouldShow = !isPaused && !isMenu;
+        bool shouldShow = showTopLeftTaskList && !isPaused && !isMenu;
         if (taskTextUI.gameObject.activeSelf != shouldShow)
         {
             taskTextUI.gameObject.SetActive(shouldShow);
@@ -544,7 +546,7 @@ public class TaskManager : MonoBehaviour
     {
         if (taskTextUI != null)
         {
-            taskTextUI.gameObject.SetActive(visible);
+            taskTextUI.gameObject.SetActive(showTopLeftTaskList && visible);
         }
     }
 
@@ -928,6 +930,25 @@ public class TaskManager : MonoBehaviour
     // Tự động tìm hoặc tạo Task Text góc trên trái màn hình
     private void EnsureTaskUI()
     {
+        if (!showTopLeftTaskList)
+        {
+            if (taskTextUI != null)
+            {
+                taskTextUI.gameObject.SetActive(false);
+            }
+            TextMeshProUGUI[] existingTmps = GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < existingTmps.Length; i++)
+            {
+                if (existingTmps[i] != null && existingTmps[i].gameObject.name.ToLower().Contains("task"))
+                {
+                    taskTextUI = existingTmps[i];
+                    taskTextUI.gameObject.SetActive(false);
+                    break;
+                }
+            }
+            return;
+        }
+
         if (taskTextUI != null)
         {
             taskTextUI.gameObject.SetActive(true);

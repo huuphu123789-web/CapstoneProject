@@ -669,8 +669,13 @@ public class SettingManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Gán vào nút "Về Menu Chính" (Quit to Main Menu) trên SettingPanel
+    /// Gán vào nút "Save And Exit" (Lưu & Về Menu Chính) trên SettingPanel
     /// </summary>
+    public void SaveAndExit()
+    {
+        QuitToMainMenu();
+    }
+
     public void QuitToMainMenu()
     {
         if (PauseMenuController.instance != null)
@@ -680,9 +685,12 @@ public class SettingManager : MonoBehaviour
         else
         {
             PlayerPrefs.Save();
+            SaveSlotManager.SaveCurrentGame();
             Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             string sceneName = Application.CanStreamedLevelBeLoaded("NewMainMenu") ? "NewMainMenu" : "P-MainMenu";
-            UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
+            LevelManager.Instance.LoadLevel(sceneName);
         }
     }
 

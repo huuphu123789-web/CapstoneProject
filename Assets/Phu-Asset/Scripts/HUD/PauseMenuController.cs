@@ -281,9 +281,20 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
-    /// <summary>Gán vào OnClick() nút "Lưu & Thoát Main Menu"</summary>
+    /// <summary>Gán vào OnClick() nút "Save And Exit" (Lưu & Thoát về Main Menu)</summary>
+    public void SaveAndExit()
+    {
+        SaveAndQuitToMainMenu();
+    }
+
+    /// <summary>Gán vào OnClick() nút "Save And Exit" / "Lưu & Thoát Main Menu"</summary>
     public void SaveAndQuitToMainMenu()
     {
+        if (CCTVInteract.IsViewingCCTV)
+        {
+            CCTVInteract.CloseActiveCCTV();
+        }
+
         if (masterVolumeSlider != null && masterVolumeSlider.value > 0.01f) PlayerPrefs.SetFloat("MasterVolume", masterVolumeSlider.value);
         if (sfxVolumeSlider != null && sfxVolumeSlider.value > 0.01f)    PlayerPrefs.SetFloat("SFXVolume", sfxVolumeSlider.value);
         if (musicVolumeSlider != null && musicVolumeSlider.value > 0.01f)  PlayerPrefs.SetFloat("MusicVolume", musicVolumeSlider.value);
@@ -302,7 +313,10 @@ public class PauseMenuController : MonoBehaviour
             TaskManager.instance.SetTaskUIVisible(false);
         }
 
+        isPaused = false;
         Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
 
         // Xóa player DontDestroyOnLoad nếu có để không bị đè menu
         GameObject player = GameObject.FindWithTag("Player");
