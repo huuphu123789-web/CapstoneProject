@@ -1,108 +1,94 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.AI;
 
-public class NPCExploderBehavior : MonoBehaviour
+/// <summary>
+/// Hành vi NPC Nổ Tung (Exploder / Boomer Mutant):
+/// Kế thừa từ NPCBaseBehavior. Khi đến bốt gác kiểm tra, cơ thể sẽ phồng to dần rồi phát nổ tung toé.
+/// </summary>
+public class NPCExploderBehavior : NPCBaseBehavior
 {
-    [Header("=== Cấu Hình Tự Đi Bộ ===")]
-    public Transform inspectionPoint;
-    public float walkSpeed = 2.5f;
-
     [Header("=== Cấu Hình Nổ Tung ===")]
     public float swellDuration = 2.5f;          // Thời gian phồng to
     public float maxSwellScale = 1.8f;           // Mức độ phồng to
     public GameObject explosionParticlePrefab;   // Particle Nổ
 
-    [Header("=== Âm Thanh & Footstep ===")]
-    public AudioClip[] footstepSounds;
-    public AudioClip swellSound;                 // Tiếng phồng to/rít
+    [Header("=== Âm Thanh Nổ Tung & Bom Hẹn Giờ ===")]
+    [Tooltip("Tiếng bíp bíp bom hẹn giờ phát ngay khi Boomer spawn ra (nếu để trống sẽ tự dùng Swell Sound)")]
+    public AudioClip timerBeepSound;
+    [Tooltip("Khoảng cách tối đa nghe thấy tiếng bíp bíp 3D (mét)")]
+    public float beepMaxDistance = 28f;
+    public AudioClip swellSound;                 // Tiếng phồng to/bíp bíp
     public AudioClip explosionSound;             // Tiếng NỔ TUNG
-    public float footstepInterval = 0.45f;
 
-    [Header("=== Trạng Thái ===")]
-    public bool isInspecting = false;
+    [Header("=== Trạng Thái Nổ ===")]
     public bool hasExploded = false;
 
-    [Header("=== References ===")]
-    public Animator animator;
-    public AudioSource audioSource;
-
-    private NavMeshAgent agent;
     private Vector3 originalScale;
-    private float footstepTimer;
+    private AudioSource beepAudioSource;
 
-    void Awake()
+    protected override void Start()
     {
-        agent = GetComponent<NavMeshAgent>();
-        if (agent == null) agent = GetComponentInParent<NavMeshAgent>();
-        if (animator == null) animator = GetComponent<Animator>();
-        if (animator == null) animator = GetComponentInChildren<Animator>();
-        if (audioSource == null) audioSource = GetComponent<AudioSource>();
-        if (audioSource == null) audioSource = GetComponentInParent<AudioSource>();
-    }
-
-    void Start()
-    {
+        base.Start();
         originalScale = transform.localScale;
+        StartTimerBeepLoop();
+    }
 
-        if (inspectionPoint == null)
-        {
-            GameObject zoneObj = GameObject.Find("InspectionZone");
-            if (zoneObj != null) inspectionPoint = zoneObj.transform;
-        }
+    private void StartTimerBeepLoop()
+    {
+        AudioClip beepClip = timerBeepSound != null ? timerBeepSound : swellSound;
+        if (beepClip == null) return;
 
-        if (NPCInspectionManager.instance == null && inspectionPoint != null)
+        beepAudioSource = gameObject.AddComponent<AudioSource>();
+        beepAudioSource.clip = beepClip;
+        beepAudioSource.loop = true;
+        beepAudioSource.spatialBlend = 1.0f;
+        beepAudioSource.rolloffMode = AudioRolloffMode.Linear;
+        beepAudioSource.minDistance = 2.5f;
+        beepAudioSource.maxDistance = beepMaxDistance;
+        beepAudioSource.dopplerLevel = 0f;
+        beepAudioSource.pitch = 1.0f;
+        beepAudioSource.volume = 0.9f;
+        beepAudioSource.Play();
+    }
+
+    private void StopTimerBeepLoop()
+    {
+        if (beepAudioSource != null && beepAudioSource.isPlaying)
         {
-            MoveToInspectionPoint();
+            beepAudioSource.Stop();
         }
     }
 
-    private void EnsureAgentOnNavMesh()
+    void OnDisable()
     {
-        if (agent == null) agent = GetComponent<NavMeshAgent>();
-        if (agent != null && !agent.isOnNavMesh)
-        {
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 20f, NavMesh.AllAreas))
-            {
-                agent.Warp(hit.position);
-            }
-        }
+        StopTimerBeepLoop();
     }
 
-    public void MoveToInspectionPoint()
+    protected override void OnInspectionStarted()
     {
-        isInspecting = false;
-        EnsureAgentOnNavMesh();
-        if (agent != null && agent.isOnNavMesh && inspectionPoint != null)
-        {
-            agent.isStopped = false;
-            agent.speed = walkSpeed;
-            Vector3 target = inspectionPoint.position;
-            if (NavMesh.SamplePosition(target, out NavMeshHit hit, 20f, NavMesh.AllAreas)) target = hit.position;
-            agent.SetDestination(target);
-        }
-        if (animator != null) animator.SetBool("isWalk", true);
-    }
-
-    public void StartInspection()
-    {
+        base.OnInspectionStarted();
         if (hasExploded) return;
-        isInspecting = true;
-        if (agent != null && agent.isOnNavMesh) agent.isStopped = true;
-        if (animator != null) animator.SetBool("isWalk", false);
-
         StartCoroutine(ExplodeRoutine());
     }
 
     private IEnumerator ExplodeRoutine()
     {
-        PlaySound(swellSound);
+        if (beepAudioSource == null)
+        {
+            StartTimerBeepLoop();
+        }
 
         float elapsed = 0f;
         while (elapsed < swellDuration)
         {
             elapsed += Time.deltaTime;
             float progress = elapsed / swellDuration;
+
+            // Tăng dần tốc độ tiếng bíp bíp khi sắp nổ
+            if (beepAudioSource != null)
+            {
+                beepAudioSource.pitch = Mathf.Lerp(1.0f, 1.65f, progress);
+            }
 
             // Phồng to dần
             transform.localScale = Vector3.Lerp(originalScale, originalScale * maxSwellScale, progress);
@@ -112,6 +98,7 @@ public class NPCExploderBehavior : MonoBehaviour
 
         // --- NỔ TUNG! ---
         hasExploded = true;
+        StopTimerBeepLoop();
 
         // PHÁT TIẾNG NỔ AN TOÀN (Không bị tắt khi GameObject Ẩn)
         if (explosionSound != null)
@@ -134,36 +121,14 @@ public class NPCExploderBehavior : MonoBehaviour
 
         Debug.Log("💥 NPC ĐÃ NỔ TUNG!");
 
+        // Báo ngay cho NPCInspectionManager để tự động tính là Deny, tắt log thoại/voice và gọi NPC tiếp theo
+        if (NPCInspectionManager.instance != null)
+        {
+            NPCInspectionManager.instance.OnNPCExploded();
+        }
+
         // Ẩn NPC
         gameObject.SetActive(false);
-    }
-
-    void Update()
-    {
-        if (!isInspecting && agent != null && agent.isOnNavMesh && agent.velocity.magnitude > 0.1f)
-        {
-            footstepTimer -= Time.deltaTime;
-            if (footstepTimer <= 0)
-            {
-                PlayFootstepSound();
-                footstepTimer = footstepInterval;
-            }
-        }
-
-        if (!isInspecting && agent != null && agent.isOnNavMesh && agent.enabled && !agent.pathPending && agent.hasPath)
-        {
-            if (agent.remainingDistance > 0.1f && agent.remainingDistance <= agent.stoppingDistance + 0.2f)
-            {
-                StartInspection();
-            }
-        }
-    }
-
-    private void PlayFootstepSound()
-    {
-        if (footstepSounds == null || footstepSounds.Length == 0) return;
-        int randomIndex = Random.Range(0, footstepSounds.Length);
-        PlaySound(footstepSounds[randomIndex], 0.6f);
     }
 
     private void PlaySound(AudioClip clip, float volume = 1f)

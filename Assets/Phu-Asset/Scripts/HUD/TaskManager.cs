@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -20,21 +20,24 @@ public class TaskManager : MonoBehaviour
     public int totalGenerators = 1;
 
     [Header("=== PHÍM TẮT TEST (DEBUG HOTKEY) ===")]
-    [Tooltip("Phím tắt chính để hoàn thành ngay các việc ban đầu và chuyển sang kiểm soát bốt gác (Mặc định: Phím K)")]
-    public KeyCode skipToGateInspectionKey = KeyCode.K;
+    [Tooltip("Phím tắt để hoàn thành tất cả nhiệm vụ và chuyển sang kiểm soát bốt gác (Mặc định: Phím G)")]
+    public KeyCode skipToGateInspectionKey = KeyCode.G;
 
-    [Tooltip("Phím tắt phụ dự phòng (Mặc định: Phím F1)")]
-    public KeyCode alternativeSkipKey = KeyCode.F1;
+    [Tooltip("Phím tắt dự phòng để hoàn thành tất cả nhiệm vụ (Mặc định: Phím K hoặc F1)")]
+    public KeyCode alternativeSkipKey = KeyCode.K;
+
+    [Tooltip("Phím tắt nhận/cất súng riêng nếu cần (Mặc định: Phím G)")]
+    public KeyCode getEquipmentKey = KeyCode.G;
 
     [Tooltip("Tự động dịch chuyển người chơi đến bốt gác khi bấm phím tắt Test")]
     public bool teleportToBoothOnSkip = false;
 
-    [Tooltip("Phím tắt dịch chuyển nhanh người chơi đến bốt gác kiểm tra NPC bất kỳ lúc nào (Mặc định: Phím L hoặc F2)")]
-    public KeyCode teleportToGateKey = KeyCode.L;
+    [Tooltip("Phím tắt dịch chuyển nhanh người chơi đến bốt gác kiểm tra NPC (Mặc định: Phím B)")]
+    public KeyCode teleportToGateKey = KeyCode.B;
     public KeyCode alternativeTeleportKey = KeyCode.F2;
 
     [Header("=== ĐIỂM DỊCH CHUYỂN BỐT GÁC (TỰ ĐẶT) ===")]
-    [Tooltip("Tạo một Empty GameObject đặt tại vị trí đứng bên trong bốt gác và kéo vào đây")]
+    [Tooltip("Tạo một Empty GameObject đặt tại vị trí đứng bên trong bốt gác (hoặc tự động tìm PlayerBoothTeleportPoint)")]
     public Transform playerBoothTeleportPoint;
 
     [Header("=== CHẾ ĐỘ TEST NHANH KHI BẮT ĐẦU ===")]
@@ -42,6 +45,8 @@ public class TaskManager : MonoBehaviour
     public bool quickTestGateInspection = false;
 
     [Header("=== GIAO DIỆN HIỂN THỊ (TASK HUD) ===")]
+    [Tooltip("Bật/Tắt danh sách Task ở góc trên trái (mặc định tắt để nhân vật tự nói dẫn dắt)")]
+    public bool showTopLeftTaskList = false;
     [Tooltip("Kéo TextMeshProUGUI hiển thị danh sách nhiệm vụ vào đây (nếu để trống script tự động tạo góc trái màn hình)")]
     public TextMeshProUGUI taskTextUI;
 
@@ -75,6 +80,15 @@ public class TaskManager : MonoBehaviour
     {
         EnsureTaskUI();
 
+        if (playerBoothTeleportPoint == null)
+        {
+            GameObject tpObj = GameObject.Find("PlayerBoothTeleportPoint");
+            if (tpObj != null)
+            {
+                playerBoothTeleportPoint = tpObj.transform;
+            }
+        }
+
         if (quickTestGateInspection)
         {
             SkipToGateInspection(teleportToBoothOnSkip);
@@ -98,7 +112,7 @@ public class TaskManager : MonoBehaviour
         string currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLower();
         bool isMenu = currentScene.Contains("menu");
 
-        bool shouldShow = !isPaused && !isMenu;
+        bool shouldShow = showTopLeftTaskList && !isPaused && !isMenu;
         if (taskTextUI.gameObject.activeSelf != shouldShow)
         {
             taskTextUI.gameObject.SetActive(shouldShow);
@@ -107,15 +121,17 @@ public class TaskManager : MonoBehaviour
 
     private void CheckDebugHotkeys()
     {
-        string currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLower();
-        if (currentScene.Contains("menu")) return;
-
         bool isPaused = (PauseMenuController.instance != null && PauseMenuController.instance.isPaused)
                      || (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused);
         if (isPaused) return;
 
-        // Phím tắt: Hoàn thành các việc ban đầu -> Nhảy sang nhiệm vụ kiểm soát bốt gác (Mặc định: Phím K hoặc F1)
-        bool skipPressed = Input.GetKeyDown(skipToGateInspectionKey) || Input.GetKeyDown(alternativeSkipKey);
+        // Phím tắt G (hoặc skipToGateInspectionKey / alternativeSkipKey / F1):
+        // Hoàn thành tất cả nhiệm vụ ban đầu (hoặc Toggle cất/rút súng nếu đã hoàn thành tất cả việc)
+        bool skipPressed = Input.GetKeyDown(KeyCode.G)
+                        || Input.GetKeyDown(skipToGateInspectionKey)
+                        || Input.GetKeyDown(alternativeSkipKey)
+                        || Input.GetKeyDown(KeyCode.F1);
+
         if (!skipPressed)
         {
             try
@@ -123,8 +139,12 @@ public class TaskManager : MonoBehaviour
                 var kb = Keyboard.current;
                 if (kb != null)
                 {
-                    if ((skipToGateInspectionKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
-                        (alternativeSkipKey == KeyCode.F1 && kb.f1Key.wasPressedThisFrame))
+                    if (kb.gKey.wasPressedThisFrame ||
+                        (skipToGateInspectionKey == KeyCode.G && kb.gKey.wasPressedThisFrame) ||
+                        (skipToGateInspectionKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
+                        (alternativeSkipKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
+                        (alternativeSkipKey == KeyCode.F1 && kb.f1Key.wasPressedThisFrame) ||
+                        kb.f1Key.wasPressedThisFrame)
                     {
                         skipPressed = true;
                     }
@@ -135,11 +155,34 @@ public class TaskManager : MonoBehaviour
 
         if (skipPressed)
         {
-            SkipToGateInspection(teleportToBoothOnSkip);
+            // Kiểm tra xem tất cả nhiệm vụ ban đầu đã xong chưa
+            bool allDone = (fencePointsChecked >= totalFencePoints && generatorsChecked >= totalGenerators && hasGun && hasFlashlight);
+            if (allDone)
+            {
+                // Nếu đã hoàn thành hết rồi thì bấm G sẽ cất/rút súng
+                PlayerGun gun = PlayerGun.GetPlayerGun();
+                if (gun != null)
+                {
+                    gun.ToggleGun();
+                }
+                else
+                {
+                    SkipToGateInspection(teleportToBoothOnSkip);
+                }
+            }
+            else
+            {
+                // Hoàn thành toàn bộ nhiệm vụ: trang bị súng/đèn, tuần tra hàng rào, máy phát điện, bật đèn rào, kích hoạt bốt gác
+                SkipToGateInspection(teleportToBoothOnSkip);
+            }
         }
 
-        // Phím tắt phụ: Dịch chuyển ngay đến bốt gác kiểm tra NPC (Mặc định: Phím L hoặc F2)
-        bool tpPressed = Input.GetKeyDown(teleportToGateKey) || Input.GetKeyDown(alternativeTeleportKey);
+        // Phím tắt B (hoặc teleportToGateKey / alternativeTeleportKey / F2): Dịch chuyển ngay đến bốt gác kiểm tra NPC
+        bool tpPressed = Input.GetKeyDown(KeyCode.B)
+                      || Input.GetKeyDown(teleportToGateKey)
+                      || Input.GetKeyDown(alternativeTeleportKey)
+                      || Input.GetKeyDown(KeyCode.F2);
+
         if (!tpPressed)
         {
             try
@@ -147,8 +190,11 @@ public class TaskManager : MonoBehaviour
                 var kb = Keyboard.current;
                 if (kb != null)
                 {
-                    if ((teleportToGateKey == KeyCode.L && kb.lKey.wasPressedThisFrame) ||
-                        (alternativeTeleportKey == KeyCode.F2 && kb.f2Key.wasPressedThisFrame))
+                    if (kb.bKey.wasPressedThisFrame ||
+                        (teleportToGateKey == KeyCode.B && kb.bKey.wasPressedThisFrame) ||
+                        (teleportToGateKey == KeyCode.L && kb.lKey.wasPressedThisFrame) ||
+                        (alternativeTeleportKey == KeyCode.F2 && kb.f2Key.wasPressedThisFrame) ||
+                        kb.f2Key.wasPressedThisFrame)
                     {
                         tpPressed = true;
                     }
@@ -161,6 +207,105 @@ public class TaskManager : MonoBehaviour
         {
             TeleportToGateBooth();
         }
+    }
+
+    /// <summary>
+    /// Phím tắt G: Nhận Súng & Đèn pin và hoàn thành nhiệm vụ trang bị ban đầu
+    /// </summary>
+    public void GiveGunAndFlashlight()
+    {
+        PlayerGun gun = PlayerGun.GetPlayerGun();
+
+        // Nếu người chơi ĐÃ CÓ súng & đèn pin rồi, bấm G tiếp theo sẽ là Toggle Cất / Rút súng!
+        if (hasEquipment && gun != null)
+        {
+            gun.ToggleGun();
+            return;
+        }
+
+        // 1. Cập nhật trạng thái nhiệm vụ trang bị
+        hasFlashlight = true;
+        hasGun = true;
+
+        // 2. Mở khóa và trang bị Đèn pin (bật sáng ngay để người chơi thấy rõ)
+        FlashlightController fController = GetComponent<FlashlightController>() 
+                                        ?? GetComponentInChildren<FlashlightController>(true);
+        if (fController == null)
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player != null) fController = player.GetComponentInChildren<FlashlightController>(true);
+        }
+        if (fController == null)
+        {
+            fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
+        }
+        if (fController != null)
+        {
+            fController.EquipFlashlight(turnOnImmediately: true);
+        }
+
+        // 3. Mở khóa và trang bị Súng Pistol 92 trên Camera người chơi
+        if (gun == null) gun = PlayerGun.GetPlayerGun();
+        if (gun != null)
+        {
+            gun.gameObject.SetActive(true);
+            gun.HasGun = true;
+            if (PlayerGun.storedAmmo < 6) PlayerGun.storedAmmo = 6;
+            gun.SetAmmo(Mathf.Max(gun.CurrentAmmo, 6));
+            gun.DrawGun();
+        }
+        else
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                GameObject player = GameObject.FindWithTag("Player");
+                if (player != null) cam = player.GetComponentInChildren<Camera>(true);
+            }
+            if (cam != null)
+            {
+                GameObject gunPrefab = BedInteractable.LoadGunPrefab();
+                if (gunPrefab != null)
+                {
+                    GameObject gunObj = Instantiate(gunPrefab, cam.transform);
+                    gunObj.name = "gun";
+                    gunObj.transform.localPosition = new Vector3(0.16f, -0.12f, 0.32f);
+                    gunObj.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                    gunObj.transform.localScale = Vector3.one * 0.28f;
+
+                    gun = gunObj.GetComponentInChildren<PlayerGun>(true) ?? gunObj.AddComponent<PlayerGun>();
+                    gun.DisableGunColliders();
+                    gun.gameObject.SetActive(true);
+                    gun.HasGun = true;
+                    PlayerGun.storedAmmo = 6;
+                    gun.SetAmmo(6);
+                    gun.DrawGun();
+                }
+            }
+        }
+
+        // 4. Đồng bộ HUD nếu có
+        if (PlayerHUDManager.instance != null)
+        {
+            if (gun != null) PlayerHUDManager.instance.UpdateAmmoUI(gun.CurrentAmmo, gun.MaxAmmo);
+            PlayerHUDManager.instance.UpdateFlashlightUI();
+            PlayerHUDManager.instance.UpdateControlsHintUI();
+        }
+
+        // 5. Ẩn các vật phẩm trên tủ (đèn pin/súng) trong phòng
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
+        foreach (var p in pickups)
+        {
+            if (p.equipmentType == EquipmentPickupType.Flashlight || 
+                p.equipmentType == EquipmentPickupType.Gun)
+            {
+                p.gameObject.SetActive(false);
+            }
+        }
+
+        PlayTaskCompleteSound();
+        UpdateTaskUI();
+        CheckAllTasksDone();
     }
 
     /// <summary>
@@ -178,14 +323,21 @@ public class TaskManager : MonoBehaviour
         generatorsChecked = totalGenerators;
 
         // 2. Tự động trang bị Đèn pin cho người chơi
-        FlashlightController fController = FindObjectOfType<FlashlightController>();
+        FlashlightController fController = GetComponent<FlashlightController>() 
+                                        ?? GetComponentInChildren<FlashlightController>(true);
+        if (fController == null)
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player != null) fController = player.GetComponentInChildren<FlashlightController>(true);
+        }
+        if (fController == null) fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
         if (fController != null)
         {
-            fController.EquipFlashlight();
+            fController.EquipFlashlight(turnOnImmediately: true);
         }
 
         // 3. Tự động trang bị Súng Pistol 92 cho người chơi và nạp sẵn đạn
-        PlayerGun gun = FindObjectOfType<PlayerGun>(true);
+        PlayerGun gun = PlayerGun.GetPlayerGun();
         if (gun != null)
         {
             gun.gameObject.SetActive(true);
@@ -197,6 +349,11 @@ public class TaskManager : MonoBehaviour
         else
         {
             Camera cam = Camera.main;
+            if (cam == null)
+            {
+                GameObject player = GameObject.FindWithTag("Player");
+                if (player != null) cam = player.GetComponentInChildren<Camera>(true);
+            }
             if (cam != null)
             {
                 GameObject gunPrefab = BedInteractable.LoadGunPrefab();
@@ -220,7 +377,7 @@ public class TaskManager : MonoBehaviour
         }
 
         // 4. Ẩn các vật phẩm trên tủ (đèn pin/súng) nếu chưa nhặt
-        EquipmentPickup[] pickups = FindObjectsOfType<EquipmentPickup>(true);
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
         foreach (var p in pickups)
         {
             if (p.equipmentType == EquipmentPickupType.Flashlight || 
@@ -231,14 +388,14 @@ public class TaskManager : MonoBehaviour
         }
 
         // 5. Ẩn các điểm tuần tra hàng rào và tắt collider
-        FencePatrolZone[] zones = FindObjectsOfType<FencePatrolZone>();
+        FencePatrolZone[] zones = FindObjectsByType<FencePatrolZone>();
         foreach (var z in zones)
         {
             z.gameObject.SetActive(false);
         }
 
         // 6. Bật hệ thống đèn hàng rào kết nối máy phát điện
-        GeneratorInteractable gen = FindObjectOfType<GeneratorInteractable>();
+        GeneratorInteractable gen = FindAnyObjectByType<GeneratorInteractable>();
         if (gen != null)
         {
             gen.TurnOnAllFenceLights(false);
@@ -280,7 +437,32 @@ public class TaskManager : MonoBehaviour
         Quaternion targetRot = Quaternion.identity;
         bool foundDestination = false;
 
-        // 1. Ưu tiên số 1: Điểm do người dùng tự đặt trong Inspector
+        // 1. Tự động tìm điểm dịch chuyển nếu chưa gán
+        if (playerBoothTeleportPoint == null)
+        {
+            GameObject tpObj = GameObject.Find("PlayerBoothTeleportPoint");
+            if (tpObj == null)
+            {
+                GameObject[] allObjs = FindObjectsByType<GameObject>();
+                foreach (var obj in allObjs)
+                {
+                    if (obj != null && (obj.name.IndexOf("BoothTeleport", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        obj.name.IndexOf("Booth_Teleport", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        obj.name.IndexOf("PlayerBooth", System.StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        tpObj = obj;
+                        break;
+                    }
+                }
+            }
+
+            if (tpObj != null)
+            {
+                playerBoothTeleportPoint = tpObj.transform;
+            }
+        }
+
+        // 2. Ưu tiên số 1: Điểm do người dùng tự đặt trong Inspector hoặc tự động tìm thấy
         if (playerBoothTeleportPoint != null)
         {
             targetPos = playerBoothTeleportPoint.position;
@@ -312,13 +494,30 @@ public class TaskManager : MonoBehaviour
 
             if (player != null)
             {
-                CharacterController cc = player.GetComponent<CharacterController>();
-                if (cc != null) cc.enabled = false;
+                PlayerController pc = player.GetComponentInChildren<PlayerController>();
+                if (pc == null) pc = player.GetComponentInParent<PlayerController>();
 
-                player.transform.position = targetPos;
-                player.transform.rotation = targetRot;
+                if (pc != null)
+                {
+                    pc.TeleportTo(targetPos, targetRot);
+                }
+                else
+                {
+                    CharacterController cc = player.GetComponent<CharacterController>();
+                    if (cc != null) cc.enabled = false;
 
-                if (cc != null) cc.enabled = true;
+                    player.transform.position = targetPos;
+                    player.transform.rotation = targetRot;
+
+                    if (cc != null) cc.enabled = true;
+                }
+
+                if (Camera.main != null)
+                {
+                    Camera.main.transform.position = targetPos + Vector3.up * 1.6f;
+                    Camera.main.transform.rotation = targetRot;
+                }
+
                 Debug.Log($"[TaskManager] Đã dịch chuyển người chơi đến Bốt Gác tại toạ độ {targetPos}!");
             }
         }
@@ -328,11 +527,26 @@ public class TaskManager : MonoBehaviour
         }
     }
 
+    // ================= XU LY NHIEM VU DOC BAO (NEWSPAPER) =================
+    [HideInInspector] public bool newspaperRead = false;
+    public void CompleteNewspaper()
+    {
+        if (newspaperRead) return;
+        newspaperRead = true;
+        Debug.Log("[TaskManager] Da doc bao!");
+        UpdateTaskUI();
+    }
+
+    public bool AreAllTasksDone()
+    {
+        return true;
+    }
+
     public void SetTaskUIVisible(bool visible)
     {
         if (taskTextUI != null)
         {
-            taskTextUI.gameObject.SetActive(visible);
+            taskTextUI.gameObject.SetActive(showTopLeftTaskList && visible);
         }
     }
 
@@ -582,7 +796,7 @@ public class TaskManager : MonoBehaviour
             }
             else
             {
-                NPCInspectionManager mgr = FindObjectOfType<NPCInspectionManager>();
+                NPCInspectionManager mgr = FindAnyObjectByType<NPCInspectionManager>();
                 if (mgr != null)
                 {
                     mgr.StartGateInspection();
@@ -655,10 +869,10 @@ public class TaskManager : MonoBehaviour
 
     private IEnumerator FlickerFlashlightRoutine(int flickerCount, float speed, float blackoutDuration)
     {
-        FlashlightController fController = FindObjectOfType<FlashlightController>();
+        FlashlightController fController = FindAnyObjectByType<FlashlightController>();
         if (fController == null) yield break;
 
-        Light flLight = fController.GetComponentInChildren<Light>();
+        Light flLight = fController.FlashlightLight;
         if (flLight == null || !flLight.enabled) yield break;
 
         bool originalState = flLight.enabled;
@@ -716,6 +930,25 @@ public class TaskManager : MonoBehaviour
     // Tự động tìm hoặc tạo Task Text góc trên trái màn hình
     private void EnsureTaskUI()
     {
+        if (!showTopLeftTaskList)
+        {
+            if (taskTextUI != null)
+            {
+                taskTextUI.gameObject.SetActive(false);
+            }
+            TextMeshProUGUI[] existingTmps = GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < existingTmps.Length; i++)
+            {
+                if (existingTmps[i] != null && existingTmps[i].gameObject.name.ToLower().Contains("task"))
+                {
+                    taskTextUI = existingTmps[i];
+                    taskTextUI.gameObject.SetActive(false);
+                    break;
+                }
+            }
+            return;
+        }
+
         if (taskTextUI != null)
         {
             taskTextUI.gameObject.SetActive(true);
@@ -746,7 +979,7 @@ public class TaskManager : MonoBehaviour
         Canvas targetCanvas = GetComponentInChildren<Canvas>(true);
         if (targetCanvas == null)
         {
-            targetCanvas = FindObjectOfType<Canvas>();
+            targetCanvas = FindAnyObjectByType<Canvas>();
         }
 
         // 3. Nếu chưa có Canvas nào thì tự tạo mới

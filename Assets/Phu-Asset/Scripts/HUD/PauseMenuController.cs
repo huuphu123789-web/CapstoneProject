@@ -1,17 +1,23 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using TMPro;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+#endif
 
 public class PauseMenuController : MonoBehaviour
 {
     public static PauseMenuController instance;
 
     [Header("=== PANEL CHINH ===")]
+    [Tooltip("Kéo SettingPanel hoặc PauseMenuPanel vào đây")]
     public GameObject pauseMenuPanel;
 
-    [Header("=== AM THANH ===")]
+    [Header("=== AM THANH (Tuy chon neu khong dung SettingManager) ===")]
     public Slider masterVolumeSlider;
     public Slider sfxVolumeSlider;
     public Slider musicVolumeSlider;
@@ -26,15 +32,33 @@ public class PauseMenuController : MonoBehaviour
 
     [Header("=== TEN SCENE ===")]
     [Tooltip("Ten scene Main Menu chinh xac")]
-    public string mainMenuSceneName = "MainMenu";
+    public string mainMenuSceneName = "NewMainMenu";
 
     public bool isPaused = false;
     private Resolution[] resolutions;
 
-    void Awake() { instance = this; }
+    void Awake() 
+    { 
+        if (instance != null && instance != this)
+        {
+            // Tránh 2 PauseMenuController trùng nhau cùng xử lý phím ESC
+            enabled = false;
+            return;
+        }
+        instance = this; 
+    }
 
     void Start()
     {
+        EnsureEventSystem();
+
+        // Tu dong tim SettingPanel neu de trong
+        if (pauseMenuPanel == null)
+        {
+            SettingManager sm = FindAnyObjectByType<SettingManager>(FindObjectsInactive.Include);
+            if (sm != null) pauseMenuPanel = sm.gameObject;
+        }
+
         if (pauseMenuPanel != null) pauseMenuPanel.SetActive(false);
        
         SetupResolutionDropdown();
@@ -44,10 +68,63 @@ public class PauseMenuController : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        // Đang bấm chọn phím mới trong tab Controls -> không đóng Pause Menu khi bấm ESC
+        if (KeybindManager.IsRebinding) return;
+
+        bool escapePressed = false;
+#if ENABLE_INPUT_SYSTEM
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            escapePressed = true;
+        }
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!escapePressed && Input.GetKeyDown(KeyCode.Escape))
+        {
+            escapePressed = true;
+        }
+#endif
+        if (escapePressed)
         {
             if (isPaused) BackToGame();
             else OpenPauseMenu();
+        }
+    }
+
+    /// <summary>
+    /// Đảm bảo Scene luôn có EventSystem chuẩn (tương thích Input System) để bấm được mọi nút/slider trong Pause Menu
+    /// </summary>
+    public static void EnsureEventSystem()
+    {
+        EventSystem es = EventSystem.current;
+        if (es == null)
+        {
+            es = FindAnyObjectByType<EventSystem>(FindObjectsInactive.Include);
+        }
+
+        if (es == null)
+        {
+            GameObject esObj = new GameObject("EventSystem");
+            es = esObj.AddComponent<EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+            esObj.AddComponent<InputSystemUIInputModule>();
+#else
+            esObj.AddComponent<StandaloneInputModule>();
+#endif
+            Debug.Log("[PauseMenuController] Đã tự động tạo EventSystem cho Scene để tương tác UI!");
+        }
+        else
+        {
+            if (!es.gameObject.activeInHierarchy) es.gameObject.SetActive(true);
+            es.enabled = true;
+#if ENABLE_INPUT_SYSTEM
+            if (es.GetComponent<InputSystemUIInputModule>() == null)
+            {
+                StandaloneInputModule oldMod = es.GetComponent<StandaloneInputModule>();
+                if (oldMod != null) oldMod.enabled = false;
+                es.gameObject.AddComponent<InputSystemUIInputModule>();
+            }
+#endif
         }
     }
 
@@ -204,9 +281,20 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
-    /// <summary>Gán vào OnClick() nút "Lưu & Thoát Main Menu"</summary>
+    /// <summary>Gán vào OnClick() nút "Save And Exit" (Lưu & Thoát về Main Menu)</summary>
+    public void SaveAndExit()
+    {
+        SaveAndQuitToMainMenu();
+    }
+
+    /// <summary>Gán vào OnClick() nút "Save And Exit" / "Lưu & Thoát Main Menu"</summary>
     public void SaveAndQuitToMainMenu()
     {
+        if (CCTVInteract.IsViewingCCTV)
+        {
+            CCTVInteract.CloseActiveCCTV();
+        }
+
         if (masterVolumeSlider != null && masterVolumeSlider.value > 0.01f) PlayerPrefs.SetFloat("MasterVolume", masterVolumeSlider.value);
         if (sfxVolumeSlider != null && sfxVolumeSlider.value > 0.01f)    PlayerPrefs.SetFloat("SFXVolume", sfxVolumeSlider.value);
         if (musicVolumeSlider != null && musicVolumeSlider.value > 0.01f)  PlayerPrefs.SetFloat("MusicVolume", musicVolumeSlider.value);
@@ -218,18 +306,38 @@ public class PauseMenuController : MonoBehaviour
             PlayerPrefs.SetInt("QualityLevel", legacyQualityDropdown.value);
 
         PlayerPrefs.Save();
+        SaveSlotManager.SaveCurrentGame();
 
         if (TaskManager.instance != null)
         {
             TaskManager.instance.SetTaskUIVisible(false);
         }
 
+        isPaused = false;
         Time.timeScale = 1f;
-        SceneManager.LoadScene(mainMenuSceneName);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        // Xóa player DontDestroyOnLoad nếu có để không bị đè menu
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player != null && player.scene.name == "DontDestroyOnLoad") Destroy(player);
+
+        string targetScene = GetValidMainMenuScene();
+        LevelManager.Instance.LoadLevel(targetScene);
+    }
+
+    private string GetValidMainMenuScene()
+    {
+        if (Application.CanStreamedLevelBeLoaded(mainMenuSceneName)) return mainMenuSceneName;
+        if (Application.CanStreamedLevelBeLoaded("NewMainMenu")) return "NewMainMenu";
+        if (Application.CanStreamedLevelBeLoaded("P-MainMenu")) return "P-MainMenu";
+        if (Application.CanStreamedLevelBeLoaded("MainMenu")) return "MainMenu";
+        return mainMenuSceneName;
     }
 
     public void OpenPauseMenu()
     {
+        EnsureEventSystem();
         isPaused = true;
         Time.timeScale = 0f;
         if (pauseMenuPanel != null) pauseMenuPanel.SetActive(true);
@@ -250,6 +358,9 @@ public class PauseMenuController : MonoBehaviour
 
     private void SetPlayerLookEnabled(bool enabled)
     {
+        PlayerController pc = FindAnyObjectByType<PlayerController>();
+        if (pc != null) pc.enabled = enabled;
+
         PlayerBodyRotator bRotator = FindAnyObjectByType<PlayerBodyRotator>();
         if (bRotator != null) bRotator.enabled = enabled;
     }

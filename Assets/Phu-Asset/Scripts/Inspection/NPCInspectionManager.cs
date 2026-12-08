@@ -81,41 +81,49 @@ public class NPCInspectionProfile
     public AudioClip GetEffectiveArriveClip()
     {
         if (voiceArriveClip != null) return voiceArriveClip;
-        string path = isMutant 
-            ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Arrive.wav"
-            : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Arrive.wav";
-        return LoadAudioFromPath(path);
+        return LoadVoiceWithFallback(
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Trinh Hoang Long/Mutant_Arrive.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Victor Jean Mercier/Human_Arrive.wav",
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Arrive.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Arrive.wav"
+        );
     }
 
     public AudioClip GetEffectiveDefenseClip(int index)
     {
         if (defenseVoiceClips != null && defenseVoiceClips.Length > 0)
         {
-            return defenseVoiceClips[index % defenseVoiceClips.Length];
+            AudioClip c = defenseVoiceClips[index % defenseVoiceClips.Length];
+            if (c != null) return c;
         }
         int clipNum = (index % 4) + 1;
-        string path = isMutant
-            ? $"Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Defense_{clipNum}.wav"
-            : $"Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Defense_{clipNum}.wav";
-        return LoadAudioFromPath(path);
+        return LoadVoiceWithFallback(
+            isMutant ? $"Assets/Phu-Asset/Audio/NPCVoice/Trinh Hoang Long/Mutant_Defense_{clipNum}.wav" : $"Assets/Phu-Asset/Audio/NPCVoice/Victor Jean Mercier/Human_Defense_{clipNum}.wav",
+            isMutant ? $"Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Defense_{clipNum}.wav" : $"Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Defense_{clipNum}.wav"
+        );
     }
 
     public AudioClip GetEffectiveApproveClip()
     {
         if (voiceApproveClip != null) return voiceApproveClip;
-        string path = isMutant
-            ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Approve.wav"
-            : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Approve.wav";
-        return LoadAudioFromPath(path);
+        return LoadVoiceWithFallback(
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Trinh Hoang Long/Mutant_Approve.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Victor Jean Mercier/Human_Approve.wav",
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Approve.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Approve.wav"
+        );
     }
 
     public AudioClip GetEffectiveDenyClip()
     {
         if (voiceDenyClip != null) return voiceDenyClip;
-        string path = isMutant
-            ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Deny.wav"
-            : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Deny.wav";
-        return LoadAudioFromPath(path);
+        return LoadVoiceWithFallback(
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Trinh Hoang Long/Mutant_Deny.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Victor Jean Mercier/Human_Deny.wav",
+            isMutant ? "Assets/Phu-Asset/Audio/NPCVoice/Mutant/Mutant_Deny.wav" : "Assets/Phu-Asset/Audio/NPCVoice/Human/Human_Deny.wav"
+        );
+    }
+
+    private static AudioClip LoadVoiceWithFallback(string primaryPath, string fallbackPath)
+    {
+        AudioClip clip = LoadAudioFromPath(primaryPath);
+        if (clip == null) clip = LoadAudioFromPath(fallbackPath);
+        return clip;
     }
 
     private static AudioClip LoadAudioFromPath(string path)
@@ -147,20 +155,58 @@ public class NPCInspectionManager : MonoBehaviour
     [Tooltip("Tự động nạp mẫu khi danh sách trống. Tắt (false) để bạn tự thiết lập 4 mẫu trong Inspector.")]
     public bool autoPopulateDefaults = false;
 
+    [Header("=== SINH 12 NPC NGẪU NHIÊN MỖI NIGHT ===")]
+    [Tooltip("Tick = Tự động sinh danh sách NPC ngẫu nhiên theo tỉ lệ Normal/Mutant + NPC cố định hù dọa ở đầu mỗi Night.")]
+    public bool useRandomNightGenerator = false;
+
+    [Tooltip("Asset kho NPC dùng chung (Create -> Border Anomaly -> NPC Roster Database). Dùng chung cho mọi Night.")]
+    public NPCRosterDatabase rosterDatabase;
+
+    [Tooltip("Số lượng NPC Người thường mỗi Night (mặc định 6)")]
+    [Min(0)] public int normalCountPerNight = 6;
+
+    [Tooltip("Số lượng NPC Đột biến mỗi Night (mặc định 6 - ĐÃ bao gồm các NPC đột biến cố định bên dưới)")]
+    [Min(0)] public int mutantCountPerNight = 6;
+
+    [Tooltip("Danh sách NPC cố định chắc chắn xuất hiện trong Night này để hù dọa người chơi (ví dụ kéo 2 con Jumper + Screamer vào đây)")]
+    public List<NPCInspectionProfile> guaranteedScareNPCs = new List<NPCInspectionProfile>();
+
+    [Tooltip("Lượt đầu tiên (#01) luôn là NPC Người thường để người chơi làm quen nhịp đầu đêm")]
+    public bool firstNPCAlwaysNormal = true;
+
+    [Tooltip("Tự động tách 2 NPC cố định ra nửa đầu đêm (lượt 3–6) và nửa cuối đêm (lượt 8–12) để giữ căng thẳng")]
+    public bool spreadGuaranteedScares = true;
+
+    [Tooltip("Số lượng NPC Đột biến tối đa được phép xuất hiện liên tiếp")]
+    [Range(1, 6)] public int maxConsecutiveMutants = 3;
+
+    [Header("=== TỰ ĐỘNG BẮT ĐẦU KIỂM TRA ===")]
+    [Tooltip("Bật (tick) nếu muốn bắt đầu cho NPC đi vào kiểm tra ngay khi bấm Play (bất kể có TaskManager hay không)")]
+    public bool startInspectionOnStart = false;
+
+    [Tooltip("Nếu trong Scene chưa gắn TaskManager, tự động bắt đầu kiểm tra NPC sau 1 giây để test ngay")]
+    public bool autoStartIfNoTaskManager = true;
+
+    [Tooltip("Night 1: Chờ người chơi nghe xong điện thoại Chỉ Huy VÀ đã lấy súng rồi mới bắt đầu cho NPC đầu tiên tới cổng")]
+    public bool waitForPhoneAndGunBeforeStart = true;
+
+    [Tooltip("Thời gian trễ (giây) sau khi đã nghe điện thoại + lấy súng xong thì NPC đầu tiên bắt đầu tiến tới")]
+    public float delayAfterPrepComplete = 1.5f;
+
     [Header("=== CÁC ĐIỂM TỌA ĐỘ TRONG SCENE ===")]
-    [Tooltip("Điểm đứng chờ kiểm tra trước bốt gác (InspectionZone)")]
+    [Tooltip("Điểm đứng chờ kiểm tra trước bốt gác (inspectionZone / InspectionZone)")]
     public Transform inspectionPoint;
 
-    [Tooltip("Điểm xuất phát của NPC bên ngoài cổng (đường lớn ngoài rừng)")]
+    [Tooltip("Điểm xuất phát của NPC bên ngoài cổng (NPC_SpawnPoint). Nếu để trống sẽ dùng tạm điểm dismiss")]
     public Transform spawnPoint;
 
     [Tooltip("Độ lệch chiều cao Y khi spawn (cộng thêm vào nếu NPC bị chìm chân hoặc lơ lửng)")]
     public float spawnHeightOffset = 0f;
 
-    [Tooltip("Điểm NPC đi vào sau khi được Cho qua (Bên trong khuôn viên căn cứ)")]
+    [Tooltip("Điểm NPC đi vào sau khi được Cho qua (pass / NPC_PassDestination)")]
     public Transform passDestination;
 
-    [Tooltip("Điểm NPC quay đầu bỏ đi sau khi bị Từ chối (Bên ngoài rừng)")]
+    [Tooltip("Điểm NPC quay đầu bỏ đi sau khi bị Từ chối (dismiss / NPC_DismissDestination)")]
     public Transform dismissDestination;
 
     [Header("=== ÂM THANH & HIỆU ỨNG ===")]
@@ -176,6 +222,31 @@ public class NPCInspectionManager : MonoBehaviour
     public TextMeshProUGUI dialogueContentText;
     public CanvasGroup dialogueCanvasGroup;
 
+    [Header("=== LỜI THOẠI PHẢN ỨNG CỦA PLAYER KHI GẶP ĐỘT BIẾN ===")]
+    [Tooltip("Tên hiển thị của người chơi khi thốt lên câu cảm thán")]
+    public string playerSpeakerName = "Officer";
+
+    [Tooltip("10 câu cảm thán giật gân, hoảng sợ ngẫu nhiên của Player khi gặp NPC đột biến")]
+    [TextArea(1, 2)]
+    public string[] playerMutantReactions = new string[]
+    {
+        "What the hell is wrong with this guy?!",
+        "Oh god, that thing is NOT human!",
+        "Jesus Christ! Stay back from the glass!",
+        "No, no, no... look at its body!",
+        "What in god's name am I looking at?!",
+        "Shit! Hit the deny switch, NOW!",
+        "My hands are shaking... that's an anomaly!",
+        "Back off! Do NOT come near this booth!",
+        "Holy shit! How did that thing walk up here?!",
+        "Keep the gate locked! Do NOT let it inside!"
+    };
+
+    [Tooltip("10 file voice tương ứng với 10 câu cảm thán của Player (tự nạp từ Assets/Phu-Asset/Audio/PlayerVoice/)")]
+    public AudioClip[] playerReactionVoices;
+
+    private List<int> unusedPlayerReactionIndices = new List<int>();
+
     [Header("=== TRẠNG THÁI HIỆN TẠI ===")]
     public int currentNPCIndex = -1;
     public bool isInspectionActive = false;
@@ -184,7 +255,7 @@ public class NPCInspectionManager : MonoBehaviour
     private GameObject currentNPCObject;
     private NavMeshAgent currentAgent;
     private NPCInspectionProfile currentProfile;
-    private bool hasDecisionBeenMade = false;
+    public bool hasDecisionBeenMade = false;
 
     private Coroutine typingCoroutine;
     private Coroutine defenseCycleCoroutine;
@@ -197,15 +268,579 @@ public class NPCInspectionManager : MonoBehaviour
             return;
         }
         instance = this;
+        ValidateOrFormatNPCNames();
     }
 
     void Start()
     {
         EnsureSceneReferences();
+        if (useRandomNightGenerator)
+        {
+            GenerateRandomNightQueue();
+        }
         EnsureDefaultProfiles();
+        ValidateOrFormatNPCNames();
         EnsureDeskAndButtons();
         EnsureDialogueUI();
+        EnsureNight1CommanderPhone();
+        EnsureUniqueDialoguesAssigned();
         EnsureVoiceClipsAssigned();
+        EnsurePlayerReactionVoicesAssigned();
+        EnsureDocumentTexturesAssigned();
+
+        bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
+        bool hasNight1Phone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
+
+        if (waitForPhoneAndGunBeforeStart && hasNight1Phone)
+        {
+            StartCoroutine(WaitForNight1PrepAndStartRoutine());
+        }
+        else if (startInspectionOnStart || (autoStartIfNoTaskManager && noTaskManager))
+        {
+            Invoke(nameof(StartGateInspection), 1.0f);
+        }
+    }
+
+    private bool IsNight1SceneName()
+    {
+        string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
+        return sceneName.Contains("night-1") || sceneName.Contains("night 1") || sceneName.Contains("night1");
+    }
+
+    private bool HasPlayerPickedUpGun()
+    {
+        if (TaskManager.instance != null && TaskManager.instance.hasGun) return true;
+
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            PlayerGun g = allGuns[i];
+            if (g == null) continue;
+            if (g.HasGun || (g.gameObject.activeInHierarchy && !g.IsHolstered))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasPickupTypeInScene(EquipmentPickupType type)
+    {
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            if (pickups[i] != null && pickups[i].equipmentType == type)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasPlayerPickedUpFlashlight()
+    {
+        if (EquipmentPickup.HasPickedUpFlashlight) return true;
+        if (TaskManager.instance != null && TaskManager.instance.hasFlashlight) return true;
+        return false;
+    }
+
+    private bool HasPlayerPickedUpAmmo()
+    {
+        if (EquipmentPickup.HasPickedUpAmmo || PlayerGun.storedAmmo > 0) return true;
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            if (allGuns[i] != null && allGuns[i].CurrentAmmo > 0) return true;
+        }
+        return false;
+    }
+
+    private IEnumerator WaitForNight1PrepAndStartRoutine()
+    {
+        bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
+        bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
+
+        Debug.Log($"[NPCInspectionManager] Đang chờ chuẩn bị đầu Night 1: Điện thoại + Súng{(requireFlashlight ? " + Đèn pin" : "")}{(requireAmmo ? " + Đạn" : "")}...");
+
+        while (!isInspectionActive)
+        {
+            bool phoneDone = (Night1CommanderPhone.Instance == null) || Night1CommanderPhone.Instance.HasCompletedCall;
+            bool gunPicked = HasPlayerPickedUpGun();
+            bool flashDone = !requireFlashlight || HasPlayerPickedUpFlashlight();
+            bool ammoDone = !requireAmmo || HasPlayerPickedUpAmmo();
+
+            if (phoneDone && gunPicked && flashDone && ammoDone)
+            {
+                // Nếu trong Scene có gắn Cutscene xe tị nạn chạy tới khi mở cửa kho -> nhường cho Cutscene gọi StartGateInspection() sau khi xe dừng!
+                if (FindAnyObjectByType<RefugeeTruckArrivalCutscene>() != null)
+                {
+                    Debug.Log("[NPCInspectionManager] Đã chuẩn bị đủ trang bị -> Chờ người chơi ra khỏi cửa kho để chạy Cutscene xe tị nạn rồi mới gọi NPC #01!");
+                    yield break;
+                }
+
+                Debug.Log("[NPCInspectionManager] Đã chuẩn bị đầy đủ trang bị đầu Night 1 -> Bắt đầu ca trực kiểm tra NPC!");
+                yield return new WaitForSeconds(Mathf.Max(0.2f, delayAfterPrepComplete));
+                if (!isInspectionActive)
+                {
+                    StartGateInspection();
+                }
+                yield break;
+            }
+
+            yield return new WaitForSeconds(0.25f);
+        }
+    }
+
+    /// <summary>
+    /// Sinh danh sách NPC ngẫu nhiên cho Night hiện tại theo tỉ lệ Normal/Mutant và danh sách NPC cố định hù dọa.
+    /// Có thể bấm chuột phải vào component NPCInspectionManager -> "Test Sinh Danh Sách NPC Cho Night Ngay" để xem thử.
+    /// </summary>
+    [ContextMenu("Test Sinh Danh Sách NPC Cho Night Ngay")]
+    public void GenerateRandomNightQueue()
+    {
+        // Nếu chưa gắn rosterDatabase, tận dụng tạm npcQueue hiện có chia làm 2 pool fallback
+        List<NPCInspectionProfile> fallbackNormals = new List<NPCInspectionProfile>();
+        List<NPCInspectionProfile> fallbackMutants = new List<NPCInspectionProfile>();
+        if (rosterDatabase == null && npcQueue != null)
+        {
+            for (int i = 0; i < npcQueue.Count; i++)
+            {
+                NPCInspectionProfile p = npcQueue[i];
+                if (p == null || p.npcPrefab == null) continue;
+                if (p.isMutant) fallbackMutants.Add(p);
+                else fallbackNormals.Add(p);
+            }
+        }
+
+        NightNPCQueueGenerator.Config cfg = new NightNPCQueueGenerator.Config
+        {
+            database = rosterDatabase,
+            fallbackNormalPool = fallbackNormals,
+            fallbackMutantPool = fallbackMutants,
+            guaranteedScareNPCs = guaranteedScareNPCs,
+            normalCount = normalCountPerNight,
+            mutantCount = mutantCountPerNight,
+            firstNPCAlwaysNormal = firstNPCAlwaysNormal,
+            spreadGuaranteedScares = spreadGuaranteedScares,
+            maxConsecutiveMutants = maxConsecutiveMutants
+        };
+
+        List<NPCInspectionProfile> generated = NightNPCQueueGenerator.Generate(cfg);
+        if (generated != null && generated.Count > 0)
+        {
+            npcQueue = generated;
+        }
+        else
+        {
+            Debug.LogWarning("[NPCInspectionManager] Không sinh được danh sách NPC ngẫu nhiên (kho đang trống). Giữ nguyên npcQueue hiện tại.");
+        }
+    }
+
+    [ContextMenu("Reset Lịch Sử NPC Đã Kiểm Tra")]
+    public void ResetInspectedNPCHistory()
+    {
+        NightNPCQueueGenerator.ResetInspectedHistory();
+    }
+
+    void Update()
+    {
+        // Khi NPC đã đứng ở vạch kiểm tra và chưa có quyết định -> luôn xoay mặt mượt về phía Player
+        if (isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null && currentNPCObject.activeInHierarchy)
+        {
+            NPCJumperBehavior jumper = currentNPCObject.GetComponentInChildren<NPCJumperBehavior>();
+            if (jumper != null && jumper.hasTriggeredScare) return;
+
+            Transform playerTarget = Camera.main != null ? Camera.main.transform : null;
+            if (playerTarget == null)
+            {
+                GameObject p = GameObject.FindWithTag("Player");
+                if (p != null) playerTarget = p.transform;
+            }
+
+            if (playerTarget != null)
+            {
+                Vector3 dir = playerTarget.position - currentNPCObject.transform.position;
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.001f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(dir.normalized);
+                    currentNPCObject.transform.rotation = Quaternion.Slerp(
+                        currentNPCObject.transform.rotation,
+                        targetRot,
+                        Time.deltaTime * 6f
+                    );
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Giữ nguyên tên NPC mà người dùng đã điền sẵn trong Inspector của NPCInspectionManager.
+    /// Chỉ tự điền tên sạch (bỏ đuôi -Normal/-Floating để tránh lộ vai) nếu ô npcName đang để trống.
+    /// </summary>
+    public void ValidateOrFormatNPCNames()
+    {
+        if (npcQueue == null) return;
+        string[] availableNames = new string[]
+        {
+            "Tran Quoc Hung", "Le Van Dat", "Pham Minh Tuan", "Nguyen Van An",
+            "ETIENNE PIERRE GIRAR", "Bui Hoang Viet", "Vu Quang Huy", "Hoang Duc Anh",
+            "Vo Van Nam", "Victor Jean Mercier"
+        };
+        int nameIdx = 0;
+
+        foreach (var profile in npcQueue)
+        {
+            if (profile == null) continue;
+
+            // Nếu người dùng đã ghi sẵn tên NPC trong Inspector -> giữ nguyên 100%
+            if (!string.IsNullOrEmpty(profile.npcName) &&
+                !profile.npcName.Equals("Citizen", StringComparison.OrdinalIgnoreCase) &&
+                !profile.npcName.StartsWith("Subject", StringComparison.OrdinalIgnoreCase) &&
+                !profile.npcName.StartsWith("NPC-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Nếu để trống -> lấy phần tên người (trước dấu '-') từ tên Prefab để không lộ đuôi đột biến
+            if (profile.npcPrefab != null)
+            {
+                string pName = profile.npcPrefab.name;
+                int dash = pName.IndexOf('-');
+                if (dash > 0 && !pName.StartsWith("NPC-", StringComparison.OrdinalIgnoreCase))
+                {
+                    profile.npcName = pName.Substring(0, dash).Trim();
+                    continue;
+                }
+            }
+
+            profile.npcName = availableNames[nameIdx % availableNames.Length];
+            nameIdx++;
+        }
+    }
+
+    private struct NPCDialoguePack
+    {
+        public string keyword;
+        public string voiceFolder;
+        public string arrive;
+        public string[] defense;
+        public string approved;
+        public string denied;
+    }
+
+    /// <summary>
+    /// Tự động gán 10 bộ lời thoại + voice khớp từng chữ hoàn toàn khác nhau, không trùng lặp cho từng NPC trong danh sách
+    /// (nếu NPC chưa được viết thoại riêng trong Inspector).
+    /// </summary>
+    public void EnsureUniqueDialoguesAssigned()
+    {
+        if (npcQueue == null || npcQueue.Count == 0) return;
+
+        NPCDialoguePack[] packs = new NPCDialoguePack[]
+        {
+            // 1. Victor Jean Mercier - Người thường kiệt sức từ trạm tiền tiêu
+            new NPCDialoguePack
+            {
+                keyword = "victor",
+                voiceFolder = "Set_01_Victor",
+                arrive = "Evening, officer. My patrol truck broke down two miles back. Here are my clearance papers.",
+                defense = new string[]
+                {
+                    "My hands are shaking from the frost, not from infection. Check the seal on my ID.",
+                    "The radio tower went dead an hour ago. I walked straight along the main road.",
+                    "I have served at Sector Four for three winters. You can verify my serial number.",
+                    "Please hurry, the mist is thickening behind the treeline."
+                },
+                approved = "Appreciate it, officer. Stay sharp at the post tonight.",
+                denied = "Wait—my papers are genuine! You are locking me out here in the fog!"
+            },
+            // 2. Trinh Hoang Long - SpinningLegs (Cứng nhắc, cố giả giọng quân nhân)
+            new NPCDialoguePack
+            {
+                keyword = "trinh hoang long",
+                voiceFolder = "Set_02_SpinningLegs",
+                arrive = "Reporting for entry, sentinel. Stand still... my knees are merely stiff from the march.",
+                defense = new string[]
+                {
+                    "Do not look down at my boots. The mud makes every step feel... twisted.",
+                    "Every stamp on that folder is regulation. Why are you hesitating?",
+                    "A soldier does not flinch when his joints turn a little further than usual.",
+                    "Open the barrier now. The night air makes my legs restless."
+                },
+                approved = "Wise decision... I will walk right through.",
+                denied = "You noticed the legs, didn't you? Big mistake!"
+            },
+            // 3. Tran Quoc Hung - Crawler (Thì thào, hoảng loạn dưới bóng tối)
+            new NPCDialoguePack
+            {
+                keyword = "crawler",
+                voiceFolder = "Set_03_Crawler",
+                arrive = "Psst... officer... keep the spotlight low. Something crawled beside me in the ditch.",
+                defense = new string[]
+                {
+                    "I am fine, I just prefer staying close to the ground where they cannot see me.",
+                    "Check the pass key quickly, please... the glass between us feels so thin.",
+                    "Did you hear scratching behind your booth? No? Must be the wind...",
+                    "Let me inside before I have to climb over the fence myself."
+                },
+                approved = "Good... stay right where you are, officer.",
+                denied = "Don't turn your back on the booth... I'll find another way in!"
+            },
+            // 4. Le Van Dat - DogBark (Lo lắng vì con chó sủa)
+            new NPCDialoguePack
+            {
+                keyword = "dogbark",
+                voiceFolder = "Set_04_DogBark",
+                arrive = "Hello there! Mind telling your guard dog to settle down? I only came from the supply road.",
+                defense = new string[]
+                {
+                    "Dogs always bark at strangers in the dark. It doesn't mean anything is wrong with me!",
+                    "Look at my documents, not the hound! I smell like campfire smoke, that's all.",
+                    "Seriously, why is it staring at me like that? Just scan my card already.",
+                    "I swear I am clean—your dog is just spooked by the forest!"
+                },
+                approved = "Ha! See? Told you the mutt was overreacting. Thanks, officer!",
+                denied = "Shut that dog up!! You shouldn't have trusted a beast over me!"
+            },
+            // 5. Pham Minh Tuan - Glitch (Ngắt quãng như sóng nhiễu)
+            new NPCDialoguePack
+            {
+                keyword = "glitch",
+                voiceFolder = "Set_05_Glitch",
+                arrive = "Off-officer... requesting gate—gate clearance. Signal is... I mean, my voice is fine.",
+                defense = new string[]
+                {
+                    "Why does the booth light keep flickering? I am standing—standing completely still.",
+                    "Read the ID again. Every line is—is—is synchronized with central command.",
+                    "Don't blink, officer. People get nervous when I move between frames.",
+                    "Grant access now before the static gets louder."
+                },
+                approved = "Access... granted. Entering—entering perimeter.",
+                denied = "Error... rejection not accepted! You cannot erase me!"
+            },
+            // 6. Nguyen Van An - Jumper (Nóng nảy, thúc giục)
+            new NPCDialoguePack
+            {
+                keyword = "jumper",
+                voiceFolder = "Set_06_Jumper",
+                arrive = "Open the gate! Stop staring at the console and buzz me through right now!",
+                defense = new string[]
+                {
+                    "How long does it take to read two sheets of paper?! My heart is pounding out of my chest!",
+                    "You think I walked all this way just to stand under your floodlight?",
+                    "Keep your hand off that red switch, officer. I am warning you.",
+                    "One more second of waiting and I am coming straight through that window!"
+                },
+                approved = "Finally! Should have opened it the moment I got here!",
+                denied = "You hit deny?! You're dead, officer!!"
+            },
+            // 7. ETIENNE PIERRE GIRAR - Screamer (Lạnh lẽo, trống rỗng)
+            new NPCDialoguePack
+            {
+                keyword = "screamer",
+                voiceFolder = "Set_07_Screamer",
+                arrive = "Good night, watchman. It is terribly quiet out here... almost too quiet for your ears.",
+                defense = new string[]
+                {
+                    "My papers are in order. Though I wonder if the glass can hold back a loud sound.",
+                    "Do your speakers ever ring when someone stands this close to the booth?",
+                    "Take your time reading my name. I am very patient... until my throat opens.",
+                    "Approve my passage, and I promise not to wake the whole base."
+                },
+                approved = "How polite... enjoy the silence while it lasts.",
+                denied = "Then cover your ears, watchman!"
+            },
+            // 8. Bui Hoang Viet - Boomer (Không nói chuyện, chỉ phát tiếng bom hẹn giờ bíp bíp)
+            new NPCDialoguePack
+            {
+                keyword = "boomer",
+                voiceFolder = "",
+                arrive = "*BEEP... BEEP... BEEP...*",
+                defense = new string[]
+                {
+                    "*BEEP... BEEP... BEEP...*",
+                    "*BEEP—BEEP—BEEP...*",
+                    "*TICK... TICK... BEEP...*",
+                    "*BEEP! BEEP! BEEP!*"
+                },
+                approved = "*BEEP—BEEP—BEEP!*",
+                denied = "*BEEP—BEEP—BEEP!*"
+            },
+            // 9. Vu Quang Huy - DetachedLimbs (Cứng đờ, giấu tay)
+            new NPCDialoguePack
+            {
+                keyword = "detached",
+                voiceFolder = "Set_09_Detached",
+                arrive = "Evening, sir. I slid my papers through the slot—sorry if my grip looked awkward.",
+                defense = new string[]
+                {
+                    "My shoulders went numb an hour ago. Feels like my arms aren't even attached.",
+                    "Please keep your eyes on the ID photo. Staring at my sleeves makes me uneasy.",
+                    "Everything is still in one piece, officer. Mostly.",
+                    "Just approve the pass so I can sit somewhere warm and pull myself together."
+                },
+                approved = "Much obliged... try not to mind anything I drop.",
+                denied = "Fine! Keep the gate shut—pieces of me will still slip inside!"
+            },
+            // 10. Hoang Duc Anh / Vo Van Nam - Floating & HeadSpin (Mơ hồ, rợn người)
+            new NPCDialoguePack
+            {
+                keyword = "floating",
+                voiceFolder = "Set_10_Floating",
+                arrive = "Officer... have you ever felt like the ground below this checkpoint isn't real?",
+                defense = new string[]
+                {
+                    "I feel so light tonight, like a single gust of wind could lift me over your roof.",
+                    "Look closely at my surrender confirm. Nothing unusual—just ignore the height.",
+                    "From up here, your guard booth looks awfully small and fragile.",
+                    "Let me pass, or I might drift right past the wire anyway."
+                },
+                approved = "Lovely... I will float right in.",
+                denied = "You think a locked gate can hold me to the earth?!"
+            }
+        };
+
+        HashSet<int> usedIndices = new HashSet<int>();
+
+        for (int i = 0; i < npcQueue.Count; i++)
+        {
+            NPCInspectionProfile npc = npcQueue[i];
+            if (npc == null) continue;
+
+            // Kiểm tra xem người dùng đã tự viết lời thoại riêng chưa
+            bool hasCustomArrive = !string.IsNullOrEmpty(npc.dialogueOnArrive) &&
+                                   !npc.dialogueOnArrive.StartsWith("Hello officer! I'm a normal human");
+            bool hasCustomDefense = npc.defenseDialogues != null && npc.defenseDialogues.Length > 0 &&
+                                    !string.IsNullOrEmpty(npc.defenseDialogues[0]);
+
+            // Ưu tiên chọn bộ thoại khớp với tên/loại NPC mà chưa bị trùng
+            string fullName = ((npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")).ToLowerInvariant();
+            int chosenIdx = -1;
+
+            for (int p = 0; p < packs.Length; p++)
+            {
+                if (!usedIndices.Contains(p) && fullName.Contains(packs[p].keyword))
+                {
+                    chosenIdx = p;
+                    break;
+                }
+            }
+
+            if (chosenIdx < 0)
+            {
+                for (int p = 0; p < packs.Length; p++)
+                {
+                    int candidate = (i + p) % packs.Length;
+                    if (!usedIndices.Contains(candidate))
+                    {
+                        chosenIdx = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (chosenIdx < 0) chosenIdx = i % packs.Length;
+            usedIndices.Add(chosenIdx);
+
+            NPCDialoguePack pack = packs[chosenIdx];
+            if (!hasCustomArrive) npc.dialogueOnArrive = pack.arrive;
+            if (!hasCustomDefense) npc.defenseDialogues = pack.defense;
+            if (string.IsNullOrEmpty(npc.dialogueOnApproved) || npc.dialogueOnApproved.StartsWith("Thank you so much, officer!"))
+                npc.dialogueOnApproved = pack.approved;
+            if (string.IsNullOrEmpty(npc.dialogueOnDenied) || npc.dialogueOnDenied.StartsWith("No! Please don't leave me out here"))
+                npc.dialogueOnDenied = pack.denied;
+
+            // Gán luôn bộ voice .wav khớp từng chữ tương ứng với bộ thoại (bỏ qua nếu voiceFolder rỗng như Boomer chỉ có tiếng bíp)
+            if (!string.IsNullOrEmpty(pack.voiceFolder))
+            {
+                string voiceBase = $"Assets/Phu-Asset/Audio/NPCVoice/{pack.voiceFolder}";
+                if (npc.voiceArriveClip == null) npc.voiceArriveClip = LoadAudioFromPath($"{voiceBase}/Arrive.wav");
+                if (npc.voiceApproveClip == null) npc.voiceApproveClip = LoadAudioFromPath($"{voiceBase}/Approve.wav");
+                if (npc.voiceDenyClip == null) npc.voiceDenyClip = LoadAudioFromPath($"{voiceBase}/Deny.wav");
+                if (npc.defenseVoiceClips == null || npc.defenseVoiceClips.Length == 0)
+                {
+                    npc.defenseVoiceClips = new AudioClip[4];
+                    for (int d = 0; d < 4; d++)
+                    {
+                        npc.defenseVoiceClips[d] = LoadAudioFromPath($"{voiceBase}/Defense_{d + 1}.wav");
+                    }
+                }
+            }
+        }
+    }
+
+    private AudioClip LoadAudioFromPath(string path)
+    {
+#if UNITY_EDITOR
+        return UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+#else
+        return null;
+#endif
+    }
+
+    /// <summary>
+    /// Tự động nạp ảnh CCCD và Surrender Confirm cho các NPC trong danh sách nếu người dùng chưa kéo thủ công
+    /// </summary>
+    public void EnsureDocumentTexturesAssigned()
+    {
+        if (npcQueue == null) return;
+
+        string[] fallbackCccds = new string[]
+        {
+            "Assets/Loc asset/sprites/CCCD/CCQN/Victor Jean Mercier.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/Trinh Hoang Long.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/ETIENNE PIERRE GIRAR.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-1.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-2.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-3.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-6.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-8.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-9.png",
+            "Assets/Loc asset/sprites/CCCD/CCQN/npc-12.png"
+        };
+
+        string[] fallbackSurrenders = new string[]
+        {
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/Victor Jean Mercier.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-6.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-2.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-3.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-8.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-9.png",
+            "Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-12.png"
+        };
+
+        for (int i = 0; i < npcQueue.Count; i++)
+        {
+            var npc = npcQueue[i];
+            if (npc == null) continue;
+
+            string lowerName = (npc.npcName ?? "").ToLowerInvariant();
+            if (npc.npcPrefab != null) lowerName += " " + npc.npcPrefab.name.ToLowerInvariant();
+
+            if (npc.cccdTexture == null)
+            {
+                if (lowerName.Contains("victor"))
+                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Victor Jean Mercier.png");
+                else if (lowerName.Contains("trinh hoang long"))
+                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Trinh Hoang Long.png");
+                else if (lowerName.Contains("etienne"))
+                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/ETIENNE PIERRE GIRAR.png");
+
+                if (npc.cccdTexture == null)
+                    npc.cccdTexture = LoadTextureFromPath(fallbackCccds[i % fallbackCccds.Length]);
+            }
+
+            if (npc.surrenderConfirmTexture == null)
+            {
+                if (lowerName.Contains("victor"))
+                    npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/Surrender Confirm/Victor Jean Mercier.png");
+                else if (lowerName.Contains("tran quoc hung"))
+                    npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/pass key/giay_thong_hanh_trần_quốc_hùng.png");
+
+                if (npc.surrenderConfirmTexture == null)
+                    npc.surrenderConfirmTexture = LoadTextureFromPath(fallbackSurrenders[i % fallbackSurrenders.Length]);
+            }
+        }
     }
 
     /// <summary>
@@ -216,6 +851,9 @@ public class NPCInspectionManager : MonoBehaviour
         if (npcQueue == null) return;
         foreach (var npc in npcQueue)
         {
+            // Boomer chỉ phát tiếng bíp bom hẹn giờ, không nạp giọng nói đè lên
+            if (IsBoomerProfile(npc)) continue;
+
             if (npc.voiceArriveClip == null) npc.voiceArriveClip = npc.GetEffectiveArriveClip();
             if (npc.voiceApproveClip == null) npc.voiceApproveClip = npc.GetEffectiveApproveClip();
             if (npc.voiceDenyClip == null) npc.voiceDenyClip = npc.GetEffectiveDenyClip();
@@ -231,70 +869,146 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Tự động tìm kiếm các điểm tọa độ nếu chưa kéo vào Inspector
+    /// Tự động nạp 10 file voice cảm thán của Player khi gặp NPC đột biến
+    /// </summary>
+    public void EnsurePlayerReactionVoicesAssigned()
+    {
+        if (playerMutantReactions == null || playerMutantReactions.Length == 0) return;
+        if (playerReactionVoices == null || playerReactionVoices.Length < playerMutantReactions.Length)
+        {
+            playerReactionVoices = new AudioClip[playerMutantReactions.Length];
+        }
+
+        for (int i = 0; i < playerMutantReactions.Length; i++)
+        {
+            if (playerReactionVoices[i] == null)
+            {
+                string fileNum = (i + 1).ToString("D2");
+                playerReactionVoices[i] = LoadAudioFromPath($"Assets/Phu-Asset/Audio/PlayerVoice/Reaction_{fileNum}.wav");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lấy ngẫu nhiên 1 câu cảm thán hoảng sợ của Player (không lặp lại cho tới khi dùng hết cả 10 câu)
+    /// </summary>
+    public void TriggerPlayerMutantReaction(out float displayDuration)
+    {
+        displayDuration = 3.2f;
+        if (playerMutantReactions == null || playerMutantReactions.Length == 0) return;
+
+        if (unusedPlayerReactionIndices.Count == 0)
+        {
+            for (int i = 0; i < playerMutantReactions.Length; i++)
+            {
+                unusedPlayerReactionIndices.Add(i);
+            }
+        }
+
+        int pick = UnityEngine.Random.Range(0, unusedPlayerReactionIndices.Count);
+        int idx = unusedPlayerReactionIndices[pick];
+        unusedPlayerReactionIndices.RemoveAt(pick);
+
+        string reactionText = playerMutantReactions[idx];
+        AudioClip reactionClip = (playerReactionVoices != null && idx < playerReactionVoices.Length)
+            ? playerReactionVoices[idx]
+            : null;
+
+        displayDuration = (reactionClip != null && reactionClip.length > 0f)
+            ? Mathf.Max(2.8f, reactionClip.length + 0.8f)
+            : 3.2f;
+
+        // Phát giọng Player ở dạng 2D (nghe ngay trong đầu/bốt gác) khác biệt hẳn giọng 3D của NPC ngoài cửa kính
+        if (reactionClip != null)
+        {
+            if (AudioManager.instance != null) AudioManager.instance.PlaySFX(reactionClip);
+            else AudioSource.PlayClipAtPoint(reactionClip, Camera.main != null ? Camera.main.transform.position : transform.position, 1.0f);
+        }
+
+        ShowDialogue(string.IsNullOrEmpty(playerSpeakerName) ? "Officer" : playerSpeakerName, reactionText, displayDuration, null);
+    }
+
+    private static bool IsBoomerProfile(NPCInspectionProfile npc)
+    {
+        if (npc == null) return false;
+        if (npc.npcPrefab != null && npc.npcPrefab.GetComponentInChildren<NPCExploderBehavior>(true) != null)
+            return true;
+        string combined = ((npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")).ToLowerInvariant();
+        return combined.Contains("boomer") || combined.Contains("exploder");
+    }
+
+    private static string NormalizeObjectName(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return string.Empty;
+        return raw.Trim().Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
+    }
+
+    private static Transform FindPointByNames(params string[] candidateNames)
+    {
+        Transform[] allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+        for (int c = 0; c < candidateNames.Length; c++)
+        {
+            string targetNorm = NormalizeObjectName(candidateNames[c]);
+            if (string.IsNullOrEmpty(targetNorm)) continue;
+
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                Transform t = allTransforms[i];
+                if (t != null && NormalizeObjectName(t.name) == targetNorm)
+                {
+                    return t;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Tự động tìm kiếm các điểm tọa độ có sẵn trong Scene (nhận diện không phân biệt hoa thường:
+    /// inspectionZone, pass, dismiss, NPC_SpawnPoint...) nếu chưa kéo vào Inspector.
     /// </summary>
     public void EnsureSceneReferences()
     {
-        // 1. Inspection Point
+        // 1. Inspection Point (inspectionZone / InspectionZone)
         if (inspectionPoint == null)
         {
-            GameObject iz = GameObject.Find("InspectionZone");
-            if (iz != null)
+            inspectionPoint = FindPointByNames("inspectionZone", "InspectionPoint", "NPC_InspectionPoint");
+            if (inspectionPoint == null)
             {
-                inspectionPoint = iz.transform;
-            }
-            else
-            {
-                GameObject newIZ = new GameObject("InspectionZone");
-                newIZ.transform.position = new Vector3(-50.84f, -3.21f, -43.69f);
-                inspectionPoint = newIZ.transform;
+                Debug.LogWarning("[NPCInspectionManager] Chưa gán InspectionPoint và không tìm thấy 'inspectionZone' trong Scene.");
             }
         }
 
-        // 2. Spawn Point (ngoài đường rừng xa về phía +Z)
-        if (spawnPoint == null)
-        {
-            GameObject sp = GameObject.Find("NPC_SpawnPoint");
-            if (sp != null)
-            {
-                spawnPoint = sp.transform;
-            }
-            else
-            {
-                sp = new GameObject("NPC_SpawnPoint");
-                sp.transform.position = new Vector3(-50.84f, 0.0f, -20.0f);
-                spawnPoint = sp.transform;
-            }
-        }
-
-        // 3. Pass Destination (trong khuôn viên căn cứ về phía -Z)
+        // 2. Pass Destination (pass / PassDestination / NPC_PassDestination)
         if (passDestination == null)
         {
-            GameObject pd = GameObject.Find("NPC_PassDestination");
-            if (pd != null)
+            passDestination = FindPointByNames("pass", "PassPoint", "PassDestination", "NPC_PassDestination");
+        }
+
+        // 3. Dismiss Destination (dismiss / DismissDestination / NPC_DismissDestination)
+        if (dismissDestination == null)
+        {
+            dismissDestination = FindPointByNames("dismiss", "DismissPoint", "DismissDestination", "NPC_DismissDestination");
+        }
+
+        // 4. Spawn Point (NPC_SpawnPoint / npc spawn point; nếu chưa đặt riêng thì dùng tạm dismiss)
+        if (spawnPoint == null)
+        {
+            spawnPoint = FindPointByNames("NPC_SpawnPoint", "NPCSpawnPoint", "NPCSpawn");
+            if (spawnPoint == null && dismissDestination != null)
             {
-                passDestination = pd.transform;
+                spawnPoint = dismissDestination;
+                Debug.Log("[NPCInspectionManager] Chưa đặt 'NPC_SpawnPoint' riêng -> dùng tạm điểm 'dismiss' làm nơi xuất phát cho NPC.");
             }
-            else
+            else if (spawnPoint == null)
             {
-                pd = new GameObject("NPC_PassDestination");
-                pd.transform.position = new Vector3(-50.84f, -3.21f, -65.0f);
-                passDestination = pd.transform;
+                Debug.LogWarning("[NPCInspectionManager] Chưa gán SpawnPoint ('NPC_SpawnPoint').");
             }
         }
 
-        // 4. Dismiss Destination (quay trở lại ngoài rừng)
         if (dismissDestination == null)
         {
-            GameObject dd = GameObject.Find("NPC_DismissDestination");
-            if (dd != null)
-            {
-                dismissDestination = dd.transform;
-            }
-            else
-            {
-                dismissDestination = spawnPoint;
-            }
+            dismissDestination = spawnPoint;
         }
     }
 
@@ -342,7 +1056,8 @@ public class NPCInspectionManager : MonoBehaviour
         if (p1.surrenderConfirmTexture == null) p1.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/Surrender Confirm/npc-3.png");
 
         // Tìm prefab
-        p1.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Npc-Normal.prefab");
+        p1.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Victor Jean Mercier-Normal.prefab");
+        if (p1.npcPrefab == null) p1.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Npc-Normal.prefab");
         if (p1.npcPrefab == null) p1.npcPrefab = LoadPrefabFromPath("Assets/Loc asset/Prefabs/NPC/npc_1 Variant.prefab");
 
         npcQueue.Add(p1);
@@ -369,8 +1084,11 @@ public class NPCInspectionManager : MonoBehaviour
         if (p2.surrenderConfirmTexture == null) p2.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/pass key/giay_thong_hanh_trần_quốc_hùng.png");
 
         p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Trinh Hoang Long-SpinningLegs.prefab");
+        if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Pham Minh Tuan-Glitch.prefab");
         if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/NPC-Glitch.prefab");
+        if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Vo Van Nam-HeadSpin.prefab");
         if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Npc-HeadSpin.prefab");
+        if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Bui Hoang Viet-Boomer.prefab");
         if (p2.npcPrefab == null) p2.npcPrefab = LoadPrefabFromPath("Assets/Phu-Asset/Prefabs/NPC/Npc-Boomer.prefab");
 
         npcQueue.Add(p2);
@@ -397,7 +1115,7 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Đảm bảo trên bàn bốt gác có điểm tương tác Tập Giấy Tờ và 2 Nút Bấm Cho qua / Từ chối
+    /// Đảm bảo có DocumentInspectionUI. Không tự động tạo bàn/nút ở tọa độ map Night-1 cũ.
     /// </summary>
     public void EnsureDeskAndButtons()
     {
@@ -407,57 +1125,36 @@ public class NPCInspectionManager : MonoBehaviour
             GameObject uiGO = new GameObject("DocumentInspectionUI_Manager");
             uiGO.AddComponent<DocumentInspectionUI>();
         }
+    }
 
-        // 2. Tìm hoặc tạo điểm tương tác Tập Giấy Tờ trên bàn bốt gác
-        InspectionDeskInteractable desk = FindObjectOfType<InspectionDeskInteractable>();
-        if (desk == null)
+    /// <summary>
+    /// Tự động gắn Night1CommanderPhone lên GameObject tên "Phone" trong Night-1 nếu chưa gắn tay trong Inspector
+    /// </summary>
+    private void EnsureNight1CommanderPhone()
+    {
+        if (FindAnyObjectByType<Night1CommanderPhone>(FindObjectsInactive.Include) != null) return;
+
+        string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
+        if (!sceneName.Contains("night-1") && !sceneName.Contains("night 1") && !sceneName.Contains("night1")) return;
+
+        GameObject phoneObj = GameObject.Find("Phone");
+        if (phoneObj == null)
         {
-            GameObject deskGO = new GameObject("InspectionDocumentsDesk");
-            // Tọa độ quầy cửa sổ trước mặt bốt gác
-            deskGO.transform.position = new Vector3(-51.05f, 0.45f, -48.65f);
-
-            BoxCollider col = deskGO.AddComponent<BoxCollider>();
-            col.isTrigger = true;
-            col.size = new Vector3(0.8f, 0.4f, 0.8f);
-
-            desk = deskGO.AddComponent<InspectionDeskInteractable>();
+            Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name.Equals("Phone", StringComparison.OrdinalIgnoreCase))
+                {
+                    phoneObj = all[i].gameObject;
+                    break;
+                }
+            }
         }
 
-        // 3. Tìm hoặc tạo 2 nút bấm vật lý trên bàn
-        GateButtonInteractable[] buttons = FindObjectsOfType<GateButtonInteractable>();
-        if (buttons == null || buttons.Length == 0)
+        if (phoneObj != null && phoneObj.GetComponent<Night1CommanderPhone>() == null)
         {
-            // Nút Xanh - CHO QUA
-            GameObject btnPass = GameObject.Find("Button_ApprovePass");
-            if (btnPass == null)
-            {
-                btnPass = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                btnPass.name = "Button_ApprovePass";
-                btnPass.transform.position = new Vector3(-51.4f, 0.48f, -48.8f);
-                btnPass.transform.localScale = new Vector3(0.12f, 0.04f, 0.12f);
-
-                Renderer r = btnPass.GetComponent<Renderer>();
-                if (r != null) r.material.color = new Color(0.15f, 0.8f, 0.25f);
-
-                GateButtonInteractable gb = btnPass.AddComponent<GateButtonInteractable>();
-                gb.buttonType = GateButtonInteractable.ButtonType.ApprovePass;
-            }
-
-            // Nút Đỏ - TỪ CHỐI
-            GameObject btnDeny = GameObject.Find("Button_RejectDeny");
-            if (btnDeny == null)
-            {
-                btnDeny = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                btnDeny.name = "Button_RejectDeny";
-                btnDeny.transform.position = new Vector3(-50.8f, 0.48f, -48.8f);
-                btnDeny.transform.localScale = new Vector3(0.12f, 0.04f, 0.12f);
-
-                Renderer r = btnDeny.GetComponent<Renderer>();
-                if (r != null) r.material.color = new Color(0.85f, 0.2f, 0.2f);
-
-                GateButtonInteractable gb = btnDeny.AddComponent<GateButtonInteractable>();
-                gb.buttonType = GateButtonInteractable.ButtonType.RejectDeny;
-            }
+            phoneObj.AddComponent<Night1CommanderPhone>();
+            Debug.Log("[NPCInspectionManager] Đã tự động gắn Night1CommanderPhone lên GameObject 'Phone' cho cuộc gọi mở đầu Night 1!");
         }
     }
 
@@ -467,6 +1164,12 @@ public class NPCInspectionManager : MonoBehaviour
     public void StartGateInspection()
     {
         if (isInspectionActive) return;
+        if (waitForPhoneAndGunBeforeStart && IsNight1SceneName() &&
+            Night1CommanderPhone.Instance != null && !Night1CommanderPhone.Instance.HasCompletedCall)
+        {
+            Debug.Log("[NPCInspectionManager] Đang chờ nghe xong điện thoại Chỉ Huy trước khi gọi NPC đầu tiên.");
+            return;
+        }
         isInspectionActive = true;
         currentNPCIndex = -1;
 
@@ -508,15 +1211,21 @@ public class NPCInspectionManager : MonoBehaviour
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
 
+        if (currentNPCObject != null)
+        {
+            NPCBaseBehavior behavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+            if (behavior != null) behavior.isInspecting = false;
+        }
+
         // Hủy NPC cũ nếu còn
         if (currentNPCObject != null)
         {
             Destroy(currentNPCObject);
         }
 
-        Vector3 spawnPos = (spawnPoint != null) ? spawnPoint.position : new Vector3(-50.84f, 0.0f, -20.0f);
+        Vector3 spawnPos = (spawnPoint != null) ? spawnPoint.position : transform.position;
         spawnPos.y += spawnHeightOffset;
-        Quaternion spawnRot = (spawnPoint != null) ? spawnPoint.rotation : Quaternion.Euler(0f, 180f, 0f);
+        Quaternion spawnRot = (spawnPoint != null) ? spawnPoint.rotation : transform.rotation;
 
         if (currentProfile.npcPrefab != null)
         {
@@ -588,21 +1297,33 @@ public class NPCInspectionManager : MonoBehaviour
         currentAgent = currentNPCObject.GetComponent<NavMeshAgent>();
         if (currentAgent == null) currentAgent = currentNPCObject.AddComponent<NavMeshAgent>();
         currentAgent.enabled = true;
-        currentAgent.speed = 2.4f;
         currentAgent.stoppingDistance = 0.5f;
-        currentAgent.baseOffset = 0f;
 
-        // Reset vị trí Agent chuẩn xác trên NavMesh bằng Warp
+        NPCBaseBehavior npcBehavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+        if (npcBehavior != null)
+        {
+            currentAgent.baseOffset = 0f;
+            currentAgent.speed = npcBehavior.walkSpeed;
+        }
+        else
+        {
+            currentAgent.speed = 2.4f;
+            currentAgent.baseOffset = 0f;
+        }
+
+        // Reset vị trí Agent chuẩn xác trên NavMesh (nếu đã Bake NavMesh) hoặc chuyển sang chế độ đi bộ trực tiếp
         currentNPCObject.transform.position = spawnPos;
         currentNPCObject.transform.rotation = spawnRot;
 
-        if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 5.0f, NavMesh.AllAreas))
+        bool hasNavMesh = NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 8.0f, NavMesh.AllAreas);
+        if (hasNavMesh)
         {
             currentAgent.Warp(hit.position);
         }
-        else if (!currentAgent.isOnNavMesh)
+        else
         {
-            currentAgent.Warp(spawnPos);
+            currentAgent.enabled = false;
+            currentNPCObject.transform.position = SnapPositionToGround(spawnPos) + Vector3.up * spawnHeightOffset;
         }
 
         // Đảm bảo có NPCHealth để có thể bắn bằng súng
@@ -612,11 +1333,10 @@ public class NPCInspectionManager : MonoBehaviour
         health.onDisappear.RemoveListener(OnNPCShot);
         health.onDisappear.AddListener(OnNPCShot);
 
-        Vector3 targetPos = (inspectionPoint != null) ? inspectionPoint.position : new Vector3(-50.84f, -3.21f, -43.69f);
-        targetPos = GetSampledNavMeshPosition(targetPos);
-
-        if (currentAgent.isOnNavMesh)
+        Vector3 targetPos = (inspectionPoint != null) ? inspectionPoint.position : transform.position;
+        if (hasNavMesh && currentAgent.enabled && currentAgent.isOnNavMesh)
         {
+            targetPos = GetSampledNavMeshPosition(targetPos, 8.0f);
             currentAgent.isStopped = false;
             currentAgent.SetDestination(targetPos);
         }
@@ -624,27 +1344,85 @@ public class NPCInspectionManager : MonoBehaviour
         Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
         if (anim != null) anim.SetBool("isWalk", true);
 
-        StartCoroutine(WaitForNPCArrivalRoutine());
+        StartCoroutine(WaitForNPCArrivalRoutine(targetPos, currentAgent.speed));
 
         Debug.Log($"[NPCInspectionManager] NPC [{currentProfile.npcName}] đang tiến về bốt gác...");
     }
 
-    private IEnumerator WaitForNPCArrivalRoutine()
+    private Vector3 SnapPositionToGround(Vector3 pos)
     {
-        // Chờ 0.3s để NavMeshAgent bắt đầu tính toán lộ trình
-        yield return new WaitForSeconds(0.3f);
-
-        while (currentAgent != null && currentNPCObject != null)
+        Ray ray = new Ray(pos + Vector3.up * 3.0f, Vector3.down);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 10.0f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        float bestY = pos.y;
+        for (int i = 0; i < hits.Length; i++)
         {
-            if (currentAgent.enabled && currentAgent.isOnNavMesh && !currentAgent.pathPending)
+            Collider c = hits[i].collider;
+            if (c == null) continue;
+            if (currentNPCObject != null && c.transform.IsChildOf(currentNPCObject.transform)) continue;
+            if (c.CompareTag("Player") || c.CompareTag("NPC")) continue;
+            if (hits[i].distance < bestDist)
             {
-                if (currentAgent.hasPath && currentAgent.remainingDistance <= currentAgent.stoppingDistance + 0.35f)
-                {
-                    OnNPCArrivedAtDesk();
-                    yield break;
-                }
+                bestDist = hits[i].distance;
+                bestY = hits[i].point.y;
             }
-            yield return new WaitForSeconds(0.2f);
+        }
+        return new Vector3(pos.x, bestY, pos.z);
+    }
+
+    private IEnumerator MoveNPCDirectlyRoutine(Vector3 targetPos, float moveSpeed, float maxDuration)
+    {
+        float elapsed = 0f;
+        while (currentNPCObject != null && elapsed < maxDuration)
+        {
+            Vector3 curr = currentNPCObject.transform.position;
+            Vector3 flatCurr = new Vector3(curr.x, 0f, curr.z);
+            Vector3 flatTarget = new Vector3(targetPos.x, 0f, targetPos.z);
+            float dist = Vector3.Distance(flatCurr, flatTarget);
+            if (dist <= 0.45f) break;
+
+            Vector3 dir = (flatTarget - flatCurr).normalized;
+            if (dir.sqrMagnitude > 0.001f)
+            {
+                Quaternion targetRot = Quaternion.LookRotation(dir);
+                currentNPCObject.transform.rotation = Quaternion.Slerp(currentNPCObject.transform.rotation, targetRot, Time.deltaTime * 8f);
+            }
+
+            Vector3 nextXZ = Vector3.MoveTowards(flatCurr, flatTarget, moveSpeed * Time.deltaTime);
+            Vector3 snapped = SnapPositionToGround(new Vector3(nextXZ.x, curr.y, nextXZ.z));
+            currentNPCObject.transform.position = snapped + Vector3.up * spawnHeightOffset;
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+    }
+
+    private IEnumerator WaitForNPCArrivalRoutine(Vector3 fallbackTargetPos, float walkSpeed)
+    {
+        // Nếu Scene đã Bake NavMesh -> dùng NavMeshAgent
+        if (currentAgent != null && currentAgent.enabled && currentAgent.isOnNavMesh)
+        {
+            yield return new WaitForSeconds(0.3f);
+            while (currentAgent != null && currentNPCObject != null)
+            {
+                if (currentAgent.enabled && currentAgent.isOnNavMesh && !currentAgent.pathPending)
+                {
+                    if (!currentAgent.hasPath || currentAgent.remainingDistance <= currentAgent.stoppingDistance + 0.35f)
+                    {
+                        OnNPCArrivedAtDesk();
+                        yield break;
+                    }
+                }
+                yield return new WaitForSeconds(0.2f);
+            }
+            yield break;
+        }
+
+        // Dự phòng: Nếu chưa kịp Bake NavMeshSurface, cho NPC đi bộ mượt thẳng tới điểm inspectionZone
+        yield return StartCoroutine(MoveNPCDirectlyRoutine(fallbackTargetPos, Mathf.Max(1.8f, walkSpeed), 45f));
+        if (currentNPCObject != null)
+        {
+            OnNPCArrivedAtDesk();
         }
     }
 
@@ -655,18 +1433,30 @@ public class NPCInspectionManager : MonoBehaviour
     {
         isCurrentNPCAtDesk = true;
 
-        if (currentAgent != null && currentAgent.isOnNavMesh)
+        if (currentAgent != null && currentAgent.enabled && currentAgent.isOnNavMesh)
         {
             currentAgent.isStopped = true;
+            currentAgent.updateRotation = false;
         }
 
         Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
         if (anim != null) anim.SetBool("isWalk", false);
 
-        // Quay mặt về phía bốt gác
+        // Quay mặt về phía người chơi hoặc bốt gác
         if (currentNPCObject != null)
         {
-            Vector3 lookDir = (new Vector3(-51.17f, currentNPCObject.transform.position.y, -50.18f) - currentNPCObject.transform.position).normalized;
+            Vector3 lookTarget = currentNPCObject.transform.position + currentNPCObject.transform.forward;
+            if (Camera.main != null)
+            {
+                lookTarget = Camera.main.transform.position;
+            }
+            else
+            {
+                GameObject playerObj = GameObject.FindWithTag("Player");
+                if (playerObj != null) lookTarget = playerObj.transform.position;
+            }
+
+            Vector3 lookDir = (new Vector3(lookTarget.x, currentNPCObject.transform.position.y, lookTarget.z) - currentNPCObject.transform.position).normalized;
             if (lookDir != Vector3.zero)
             {
                 currentNPCObject.transform.rotation = Quaternion.LookRotation(lookDir);
@@ -679,24 +1469,12 @@ public class NPCInspectionManager : MonoBehaviour
             InspectionDeskInteractable.instance.SetDocumentsAvailable(true);
         }
 
-        // Kích hoạt các hành vi kì dị tương ứng của Đột biến khi đến bốt gác
-        NPCWeirdBehaviors weird = currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>();
-        if (weird != null) weird.StartInspection();
-
-        NPCSpinningLegsBehavior spin = currentNPCObject.GetComponentInChildren<NPCSpinningLegsBehavior>();
-        if (spin != null) spin.StartInspection();
-
-        NPCHeadSpinBehavior headSpin = currentNPCObject.GetComponentInChildren<NPCHeadSpinBehavior>();
-        if (headSpin != null) headSpin.StartInspection();
-
-        NPCExploderBehavior exploder = currentNPCObject.GetComponentInChildren<NPCExploderBehavior>();
-        if (exploder != null) exploder.StartInspection();
-
-        NPCFloatingBehavior floating = currentNPCObject.GetComponentInChildren<NPCFloatingBehavior>();
-        if (floating != null) floating.StartInspection();
-
-        NPCDetachedLimbsBehavior detached = currentNPCObject.GetComponentInChildren<NPCDetachedLimbsBehavior>();
-        if (detached != null) detached.StartInspection();
+        // Kích hoạt các hành vi tương ứng của NPC (Người thường & Đột biến) thông qua script cha NPCBaseBehavior
+        NPCBaseBehavior npcBehavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+        if (npcBehavior != null)
+        {
+            npcBehavior.StartInspection();
+        }
 
         Debug.Log($"[NPCInspectionManager] NPC [{currentProfile.npcName}] ĐÃ ĐẾN VẠCH KIỂM TRA. Giấy tờ đã sẵn sàng!");
 
@@ -705,7 +1483,7 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Mở giao diện xem giấy tờ của NPC hiện tại
+    /// Mở/hiển thị giấy tờ của NPC hiện tại (lên 2 màn hình Secure Control Panel và/hoặc UI toàn màn hình)
     /// </summary>
     public void OpenCurrentNPCDocuments()
     {
@@ -716,13 +1494,30 @@ public class NPCInspectionManager : MonoBehaviour
             AudioManager.instance.PlaySFX(documentOpenSound);
         }
 
-        if (DocumentInspectionUI.instance != null)
+        bool displayedOnControlPanel = false;
+        bool shouldOpenFullscreen = true;
+
+        if (InspectionDeskInteractable.instance != null && InspectionDeskInteractable.instance.HasControlPanelScreens)
+        {
+            InspectionDeskInteractable.instance.DisplayDocumentsOnScreens(
+                currentProfile.cccdTexture,
+                currentProfile.surrenderConfirmTexture
+            );
+            displayedOnControlPanel = true;
+            shouldOpenFullscreen = InspectionDeskInteractable.instance.alsoOpenFullscreenUI;
+        }
+
+        if (shouldOpenFullscreen && DocumentInspectionUI.instance != null)
         {
             DocumentInspectionUI.instance.OpenInspection(
                 currentProfile.cccdTexture,
                 currentProfile.surrenderConfirmTexture,
                 currentProfile.npcName
             );
+        }
+        else if (displayedOnControlPanel)
+        {
+            Debug.Log($"[NPCInspectionManager] Đã hiển thị CCCD & Surrender Confirm của [{currentProfile.npcName}] lên 2 màn hình Secure Control Panel!");
         }
     }
 
@@ -732,10 +1527,16 @@ public class NPCInspectionManager : MonoBehaviour
     public void ApproveCurrentNPC()
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+
+        // Nếu NPC Glitch đang lì lợm không chịu đi sau khi bị Deny -> không cho bấm Approve nhầm
+        NPCWeirdBehaviors refusingGlitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (refusingGlitch != null && refusingGlitch.IsRefusingToLeave) return;
+
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
 
         StopDefenseDialogueLoop();
-        AudioClip voice = currentProfile != null ? currentProfile.GetEffectiveApproveClip() : null;
+        AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveApproveClip() : null;
         string approveText = (currentProfile != null && !string.IsNullOrEmpty(currentProfile.dialogueOnApproved))
             ? currentProfile.dialogueOnApproved
             : (currentProfile != null && currentProfile.isMutant
@@ -752,8 +1553,17 @@ public class NPCInspectionManager : MonoBehaviour
 
         if (currentProfile.isMutant)
         {
+            // Nếu là NPC Jumper và chưa kịp jumpscare, kích hoạt vồ ngay lập tức!
+            NPCJumperBehavior jumper = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCJumperBehavior>() : null;
+            if (jumper != null && !jumper.hasTriggeredScare)
+            {
+                jumper.TriggerImmediateJumpscare();
+                return;
+            }
+
             // NGUY HIỂM: Cho nhầm đột biến vào căn cứ!
             Debug.LogWarning("[NPCInspectionManager] CẢNH BÁO: Người chơi đã cho ĐỘT BIẾN qua cổng!");
+            GameOutcomeManager.Instance.RecordMutantBreach();
             TriggerBreachAlarm();
             StartCoroutine(MutantAttackRoutine());
         }
@@ -761,6 +1571,7 @@ public class NPCInspectionManager : MonoBehaviour
         {
             // ĐÚNG ĐẮN: Người thường được vào an toàn
             Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Cho công dân bình thường qua cổng an toàn.");
+            GameOutcomeManager.Instance.RecordHumanSaved();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -776,10 +1587,42 @@ public class NPCInspectionManager : MonoBehaviour
     public void RejectCurrentNPC()
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+
+        // KIỂM TRA NPC GLITCH: Bấm Deny không đuổi được -> phải rút súng ra mới chịu bỏ chạy!
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null && glitch.isAnomaly && glitch.requireGunToFlee)
+        {
+            bool isGunDrawn = NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
+
+            if (!isGunDrawn)
+            {
+                StopDefenseDialogueLoop();
+                glitch.StartRefusingToLeave();
+
+                string refuseText = (LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese)
+                    ? "Không... Tao KHÔNG đi đâu... Thử rút súng ra mà đuổi tao xem!"
+                    : "No... I'm NOT leaving... Pull your gun if you dare!";
+                ShowDialogue(currentProfile != null ? currentProfile.npcName : "Glitch Mutant", refuseText, 4.5f, null);
+
+                if (gateBuzzerSound != null && AudioManager.instance != null)
+                {
+                    AudioManager.instance.PlaySFX(gateBuzzerSound);
+                }
+
+                Debug.Log("[NPCInspectionManager] NPC Glitch lì lợm không chịu đi khi bấm Deny! Cần rút súng ra để dọa nó bỏ chạy.");
+                return;
+            }
+            else
+            {
+                glitch.StopRefusingAndFlee();
+            }
+        }
+
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
 
         StopDefenseDialogueLoop();
-        AudioClip voice = currentProfile != null ? currentProfile.GetEffectiveDenyClip() : null;
+        AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveDenyClip() : null;
         string denyText = (currentProfile != null && !string.IsNullOrEmpty(currentProfile.dialogueOnDenied))
             ? currentProfile.dialogueOnDenied
             : (currentProfile != null && currentProfile.isMutant
@@ -787,12 +1630,71 @@ public class NPCInspectionManager : MonoBehaviour
                 : "No! Please don't leave me out here in the dark!!");
 
         float dur = (voice != null && voice.length > 0) ? Mathf.Max(3.5f, voice.length + 1.0f) : 4.0f;
-        ShowDialogue(currentProfile != null ? currentProfile.npcName : "Citizen", denyText, dur, voice);
+        // KIỂM TRA JUMPSCARE TẤM HÌNH KINH DỊ CỦA NPC CHÓ SỦA (> 3 TIẾNG SỦA):
+        NPCDogBarkBehavior dogBark = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCDogBarkBehavior>() : null;
+        if (dogBark != null && dogBark.ShouldJumpscareOnDeny())
+        {
+            Debug.Log("[NPCInspectionManager] Người chơi bấm DENY và bị JUMPSCARE bằng tấm hình kinh dị!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
+            if (correctDecisionChime != null && AudioManager.instance != null)
+            {
+                AudioManager.instance.PlaySFX(correctDecisionChime);
+            }
 
-        if (currentProfile.isMutant)
+            dogBark.TriggerImageJumpscare(() =>
+            {
+                StartCoroutine(MutantFleesRoutine());
+            });
+            return;
+        }
+
+        // KIỂM TRA JUMPSCARE CỦA NPC JUMPER KHI BẤM TỪ CHỐI:
+        NPCJumperBehavior jumper = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCJumperBehavior>() : null;
+        if (jumper != null && !jumper.hasTriggeredScare)
+        {
+            Debug.Log("[NPCInspectionManager] Người chơi bấm DENY và bị NPC Jumper vồ thẳng vào mặt!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
+            if (correctDecisionChime != null && AudioManager.instance != null)
+            {
+                AudioManager.instance.PlaySFX(correctDecisionChime);
+            }
+            jumper.TriggerImmediateJumpscare();
+            return;
+        }
+
+        // KIỂM TRA NPC LƠ LỬNG (FLOATING): KHI BẤM TỪ CHỐI -> BAY VÒNG VÒNG RỒI BAY THẲNG LÊN TRỜI BIẾN MẤT
+        NPCFloatingBehavior floating = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCFloatingBehavior>() : null;
+        if (floating != null)
+        {
+            Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã từ chối NPC Floating -> Bay lơ lửng vòng vòng rồi bay lên trời biến mất!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
+            ShowDialogue(currentProfile != null ? currentProfile.npcName : "Floating Mutant", denyText, dur, voice);
+            if (correctDecisionChime != null && AudioManager.instance != null)
+            {
+                AudioManager.instance.PlaySFX(correctDecisionChime);
+            }
+            if (InspectionDeskInteractable.instance != null)
+            {
+                InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+            }
+
+            floating.TriggerDenyFlyAway(() =>
+            {
+                if (currentNPCObject != null)
+                {
+                    Destroy(currentNPCObject);
+                }
+                SpawnNextNPC();
+            });
+            return;
+        }
+
+        if (currentProfile.isMutant || (dogBark != null && dogBark.isMutant))
         {
             // ĐÚNG ĐẮN: Phát hiện và đuổi đột biến
             Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã phát hiện và từ chối sinh vật đột biến!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
+            ShowDialogue(currentProfile != null ? currentProfile.npcName : "Mutant", denyText, dur, voice);
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -804,8 +1706,44 @@ public class NPCInspectionManager : MonoBehaviour
         {
             // Nhầm lẫn: Đuổi người thường
             Debug.LogWarning("[NPCInspectionManager] Bạn đã từ chối một người bình thường.");
+            GameOutcomeManager.Instance.RecordHumanDenied();
+            ShowDialogue(currentProfile != null ? currentProfile.npcName : "Citizen", denyText, dur, voice);
             StartCoroutine(NPCDismissedRoutine());
         }
+    }
+
+    /// <summary>
+    /// Khi người chơi rút súng ra để dọa NPC Glitch đang lì lợm sau khi bị bấm Deny -> NPC hoảng sợ bỏ chạy!
+    /// </summary>
+    public void OnGlitchScaredByGun()
+    {
+        if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
+        hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        GameOutcomeManager.Instance.RecordMutantBlocked();
+
+        StopDefenseDialogueLoop();
+
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null)
+        {
+            glitch.StopRefusingAndFlee();
+        }
+
+        AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveDenyClip() : null;
+        string scaredText = (LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese)
+            ? "Áaaa!! Đừng bắn!! Tôi đi ngay đây!!"
+            : "Aaargh!! Don't shoot!! I'm leaving!!";
+        float dur = (voice != null && voice.length > 0) ? Mathf.Max(3.5f, voice.length + 1.0f) : 3.5f;
+        ShowDialogue(currentProfile != null ? currentProfile.npcName : "Glitch Mutant", scaredText, dur, voice);
+
+        if (correctDecisionChime != null && AudioManager.instance != null)
+        {
+            AudioManager.instance.PlaySFX(correctDecisionChime);
+        }
+
+        Debug.Log("[NPCInspectionManager] Người chơi đã rút súng -> NPC Glitch hoảng sợ bỏ chạy!");
+        StartCoroutine(MutantFleesRoutine());
     }
 
     /// <summary>
@@ -815,6 +1753,13 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+
+        NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
+        if (glitch != null)
+        {
+            glitch.StopRefusingAndFlee();
+        }
 
         StopDefenseDialogueLoop();
         HideDialogue();
@@ -822,6 +1767,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (currentProfile != null && currentProfile.isMutant)
         {
             Debug.Log("[NPCInspectionManager] TUYỆT VỜI! Bạn đã dùng súng tiêu diệt sinh vật đột biến tại chỗ!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -830,44 +1776,129 @@ public class NPCInspectionManager : MonoBehaviour
         else
         {
             Debug.LogWarning("[NPCInspectionManager] Bạn đã bắn nhầm một người dân vô tội!");
+            GameOutcomeManager.Instance.RecordInnocentKilled();
+            bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+            ShowDialogue(isVi ? "Sĩ Quan" : "Officer",
+                isVi ? "Trời ơi... đó là người thật mà!!" : "God... no... that was a real human!!",
+                3.2f, null);
         }
 
         if (InspectionDeskInteractable.instance != null)
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+        }
+
+        if (currentNPCObject != null)
+        {
+            NPCBaseBehavior behavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+            if (behavior != null) behavior.isInspecting = false;
         }
 
         // Chờ 2.5s rồi gọi NPC tiếp theo
         Invoke(nameof(SpawnNextNPC), 2.5f);
     }
 
-    private IEnumerator NPCWalkThroughGateRoutine()
+    /// <summary>
+    /// Khi NPC Boomer (Exploder) tự nổ tung tại bốt gác:
+    /// Tự động tính là đã Từ chối (Deny), tắt toàn bộ log thoại/voice và gọi NPC tiếp theo.
+    /// </summary>
+    public void OnNPCExploded()
+    {
+        if (hasDecisionBeenMade) return;
+        hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        GameOutcomeManager.Instance.RecordMutantBlocked();
+        isCurrentNPCAtDesk = false;
+
+        StopDefenseDialogueLoop();
+        HideDialogue();
+
+        if (currentNPCObject != null)
+        {
+            AudioSource[] srcs = currentNPCObject.GetComponentsInChildren<AudioSource>(true);
+            for (int i = 0; i < srcs.Length; i++)
+            {
+                if (srcs[i] != null) srcs[i].Stop();
+            }
+        }
+
+        if (InspectionDeskInteractable.instance != null)
+        {
+            InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+        }
+
+        Debug.Log("💥 [NPCInspectionManager] NPC Boomer đã nổ tung -> Tự động tính là Deny, tắt thoại và chuyển sang NPC tiếp theo!");
+
+        if (currentNPCObject != null)
+        {
+            Destroy(currentNPCObject, 0.2f);
+            currentNPCObject = null;
+        }
+
+        Invoke(nameof(SpawnNextNPC), 2.0f);
+    }
+
+    private IEnumerator MoveNPCOutAndDestroyRoutine(Transform destinationTransform, float speed, float maxSafetyTimeout = 45f)
     {
         if (InspectionDeskInteractable.instance != null)
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
 
-        if (currentAgent != null && passDestination != null)
+        if (currentNPCObject != null)
         {
-            Vector3 target = GetSampledNavMeshPosition(passDestination.position);
-            if (!currentAgent.isOnNavMesh && currentNPCObject != null)
-            {
-                currentAgent.Warp(GetSampledNavMeshPosition(currentNPCObject.transform.position));
-            }
-
-            if (currentAgent.isOnNavMesh)
-            {
-                currentAgent.isStopped = false;
-                currentAgent.speed = 2.2f;
-                currentAgent.SetDestination(target);
-            }
-
-            Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
-            if (anim != null) anim.SetBool("isWalk", true);
+            NPCBaseBehavior behavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+            if (behavior != null) behavior.isInspecting = false;
         }
 
-        yield return new WaitForSeconds(4.5f);
+        if (currentNPCObject != null && destinationTransform != null)
+        {
+            Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
+            if (anim != null) anim.SetBool("isWalk", true);
+
+            if (currentAgent != null && currentAgent.enabled && currentAgent.isOnNavMesh)
+            {
+                Vector3 target = GetSampledNavMeshPosition(destinationTransform.position, 8.0f);
+                currentAgent.updateRotation = true;
+                currentAgent.isStopped = false;
+                currentAgent.speed = speed;
+                currentAgent.SetDestination(target);
+
+                // Chờ 0.25s để NavMeshAgent tính lộ trình
+                yield return new WaitForSeconds(0.25f);
+
+                float elapsed = 0f;
+                while (currentNPCObject != null && currentAgent != null && elapsed < maxSafetyTimeout)
+                {
+                    if (!currentAgent.enabled || !currentAgent.isOnNavMesh) break;
+
+                    Vector3 curr = currentNPCObject.transform.position;
+                    float flatDist = Vector2.Distance(new Vector2(curr.x, curr.z), new Vector2(target.x, target.z));
+                    if (flatDist <= Mathf.Max(0.75f, currentAgent.stoppingDistance + 0.35f))
+                    {
+                        break;
+                    }
+
+                    if (!currentAgent.pathPending && currentAgent.hasPath &&
+                        currentAgent.remainingDistance <= currentAgent.stoppingDistance + 0.45f)
+                    {
+                        break;
+                    }
+
+                    elapsed += 0.15f;
+                    yield return new WaitForSeconds(0.15f);
+                }
+            }
+            else
+            {
+                // Chế độ đi bộ trực tiếp (chưa bake NavMesh): đi tới sát điểm đích mới biến mất
+                yield return StartCoroutine(MoveNPCDirectlyRoutine(destinationTransform.position, speed, maxSafetyTimeout));
+            }
+        }
+        else
+        {
+            yield return new WaitForSeconds(2.0f);
+        }
 
         if (currentNPCObject != null)
         {
@@ -875,118 +1906,32 @@ public class NPCInspectionManager : MonoBehaviour
         }
 
         SpawnNextNPC();
+    }
+
+    private IEnumerator NPCWalkThroughGateRoutine()
+    {
+        yield return StartCoroutine(MoveNPCOutAndDestroyRoutine(passDestination, 2.2f, 45f));
     }
 
     private IEnumerator NPCDismissedRoutine()
     {
-        if (InspectionDeskInteractable.instance != null)
-        {
-            InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
-        }
-
-        if (currentAgent != null && dismissDestination != null)
-        {
-            Vector3 target = GetSampledNavMeshPosition(dismissDestination.position);
-            if (!currentAgent.isOnNavMesh && currentNPCObject != null)
-            {
-                currentAgent.Warp(GetSampledNavMeshPosition(currentNPCObject.transform.position));
-            }
-
-            if (currentAgent.isOnNavMesh)
-            {
-                currentAgent.isStopped = false;
-                currentAgent.speed = 2.0f;
-                currentAgent.SetDestination(target);
-            }
-
-            Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
-            if (anim != null) anim.SetBool("isWalk", true);
-        }
-
-        yield return new WaitForSeconds(4.5f);
-
-        if (currentNPCObject != null)
-        {
-            Destroy(currentNPCObject);
-        }
-
-        SpawnNextNPC();
+        yield return StartCoroutine(MoveNPCOutAndDestroyRoutine(dismissDestination, 2.0f, 45f));
     }
 
     private IEnumerator MutantFleesRoutine()
     {
-        if (InspectionDeskInteractable.instance != null)
-        {
-            InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
-        }
-
-        if (currentAgent != null && dismissDestination != null)
-        {
-            Vector3 target = GetSampledNavMeshPosition(dismissDestination.position);
-            if (!currentAgent.isOnNavMesh && currentNPCObject != null)
-            {
-                currentAgent.Warp(GetSampledNavMeshPosition(currentNPCObject.transform.position));
-            }
-
-            if (currentAgent.isOnNavMesh)
-            {
-                currentAgent.isStopped = false;
-                currentAgent.speed = 4.5f; // Chạy nhanh bỏ trốn
-                currentAgent.SetDestination(target);
-            }
-
-            Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
-            if (anim != null) anim.SetBool("isWalk", true);
-        }
-
-        yield return new WaitForSeconds(3.5f);
-
-        if (currentNPCObject != null)
-        {
-            Destroy(currentNPCObject);
-        }
-
-        SpawnNextNPC();
+        yield return StartCoroutine(MoveNPCOutAndDestroyRoutine(dismissDestination, 4.5f, 45f));
     }
 
     private IEnumerator MutantAttackRoutine()
     {
-        if (InspectionDeskInteractable.instance != null)
-        {
-            InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
-        }
-
-        // Đột biến lao qua cổng
-        if (currentAgent != null && passDestination != null)
-        {
-            Vector3 target = GetSampledNavMeshPosition(passDestination.position);
-            if (!currentAgent.isOnNavMesh && currentNPCObject != null)
-            {
-                currentAgent.Warp(GetSampledNavMeshPosition(currentNPCObject.transform.position));
-            }
-
-            if (currentAgent.isOnNavMesh)
-            {
-                currentAgent.isStopped = false;
-                currentAgent.speed = 5.0f;
-                currentAgent.SetDestination(target);
-            }
-        }
-
         // Đèn chớp tắt báo động
         if (TaskManager.instance != null)
         {
             TaskManager.instance.FlickerFlashlight(5, 0.08f, 0.8f);
         }
 
-        yield return new WaitForSeconds(4.0f);
-
-        if (currentNPCObject != null)
-        {
-            Destroy(currentNPCObject);
-        }
-
-        SpawnNextNPC();
+        yield return StartCoroutine(MoveNPCOutAndDestroyRoutine(passDestination, 5.0f, 45f));
     }
 
     private void TriggerBreachAlarm()
@@ -1014,10 +1959,19 @@ public class NPCInspectionManager : MonoBehaviour
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
 
+        if (currentNPCObject != null)
+        {
+            NPCBaseBehavior behavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
+            if (behavior != null) behavior.isInspecting = false;
+        }
+
         if (TaskManager.instance != null)
         {
             TaskManager.instance.CompleteGateInspection();
         }
+
+        // Hiển thị Báo Cáo Ca Trực (Night 1/2) hoặc kích hoạt Good / Bad Ending (Night 3)
+        GameOutcomeManager.Instance.OnNightInspectionCompleted();
     }
 
     // ================= HỆ THỐNG PHỤ ĐỀ & LỜI THOẠI BIỆN HỘ CỦA NPC =================
@@ -1030,7 +1984,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (dialoguePanel != null && dialogueContentText != null) return;
 
         Canvas targetCanvas = null;
-        Canvas[] canvases = FindObjectsOfType<Canvas>(true);
+        Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include);
         foreach (var c in canvases)
         {
             if (c.gameObject.name == "NPCDialogue_Canvas")
@@ -1067,70 +2021,65 @@ public class NPCInspectionManager : MonoBehaviour
         panelRT.anchorMin = new Vector2(0.5f, 0f);
         panelRT.anchorMax = new Vector2(0.5f, 0f);
         panelRT.pivot = new Vector2(0.5f, 0f);
-        panelRT.anchoredPosition = new Vector2(0f, 45f);
-        panelRT.sizeDelta = new Vector2(980f, 130f);
-
-        Image panelImg = panelGO.AddComponent<Image>();
-        panelImg.color = new Color(0.05f, 0.07f, 0.1f, 0.92f); // Nền tối cao cấp
-        panelImg.raycastTarget = false;
+        panelRT.anchoredPosition = new Vector2(0f, 65f);
+        panelRT.sizeDelta = new Vector2(1200f, 100f);
 
         dialogueCanvasGroup = panelGO.AddComponent<CanvasGroup>();
         dialogueCanvasGroup.alpha = 1f;
+        dialogueCanvasGroup.blocksRaycasts = false;
+        dialogueCanvasGroup.interactable = false;
 
-        // Thanh viền vàng hổ phách trên nóc khung thoại
-        GameObject accentGO = new GameObject("TopAccentBar");
-        accentGO.transform.SetParent(panelGO.transform, false);
-        RectTransform accentRT = accentGO.AddComponent<RectTransform>();
-        accentRT.anchorMin = new Vector2(0f, 1f);
-        accentRT.anchorMax = new Vector2(1f, 1f);
-        accentRT.pivot = new Vector2(0.5f, 1f);
-        accentRT.anchoredPosition = Vector2.zero;
-        accentRT.sizeDelta = new Vector2(0f, 3f);
-        Image accentImg = accentGO.AddComponent<Image>();
-        accentImg.color = new Color(1f, 0.8f, 0.2f, 0.85f);
-        accentImg.raycastTarget = false;
-
-        // Tên người nói (Speaker Name)
+        // Tên người nói (Chữ trắng căn giữa)
         GameObject nameGO = new GameObject("SpeakerNameText");
         nameGO.transform.SetParent(panelGO.transform, false);
         RectTransform nameRT = nameGO.AddComponent<RectTransform>();
         nameRT.anchorMin = new Vector2(0f, 1f);
         nameRT.anchorMax = new Vector2(1f, 1f);
-        nameRT.pivot = new Vector2(0f, 1f);
-        nameRT.anchoredPosition = new Vector2(25f, -14f);
-        nameRT.sizeDelta = new Vector2(-50f, 28f);
+        nameRT.pivot = new Vector2(0.5f, 1f);
+        nameRT.anchoredPosition = new Vector2(0f, 0f);
+        nameRT.sizeDelta = new Vector2(0f, 32f);
 
         dialogueNameText = nameGO.AddComponent<TextMeshProUGUI>();
-        dialogueNameText.fontSize = 21;
+        dialogueNameText.fontSize = 22f;
         dialogueNameText.fontStyle = FontStyles.Bold;
-        dialogueNameText.color = new Color(1f, 0.85f, 0.3f, 1f);
-        dialogueNameText.alignment = TextAlignmentOptions.TopLeft;
+        dialogueNameText.color = Color.white;
+        dialogueNameText.alignment = TextAlignmentOptions.Center;
         dialogueNameText.raycastTarget = false;
 
-        // Nội dung lời thoại (Content Text)
+        // Nội dung lời thoại (Dòng chữ trắng chạy căn giữa màn hình, không khung hộp)
         GameObject contentGO = new GameObject("DialogueContentText");
         contentGO.transform.SetParent(panelGO.transform, false);
         RectTransform contentRT = contentGO.AddComponent<RectTransform>();
         contentRT.anchorMin = new Vector2(0f, 0f);
         contentRT.anchorMax = new Vector2(1f, 1f);
-        contentRT.pivot = new Vector2(0f, 1f);
-        contentRT.anchoredPosition = new Vector2(25f, -44f);
-        contentRT.sizeDelta = new Vector2(-50f, -54f);
+        contentRT.pivot = new Vector2(0.5f, 1f);
+        contentRT.anchoredPosition = new Vector2(0f, -34f);
+        contentRT.sizeDelta = new Vector2(0f, -34f);
 
         dialogueContentText = contentGO.AddComponent<TextMeshProUGUI>();
-        dialogueContentText.fontSize = 20;
+        dialogueContentText.fontSize = 23f;
+        dialogueContentText.fontStyle = FontStyles.Normal;
         dialogueContentText.color = Color.white;
-        dialogueContentText.alignment = TextAlignmentOptions.TopLeft;
-        dialogueContentText.enableWordWrapping = true;
+        dialogueContentText.alignment = TextAlignmentOptions.Top;
+        dialogueContentText.textWrappingMode = TMPro.TextWrappingModes.Normal;
         dialogueContentText.raycastTarget = false;
 
-        TMP_FontAsset robotoFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/Roboto-Bold SDF");
-        if (robotoFont == null) robotoFont = TMP_Settings.defaultFontAsset;
-        if (robotoFont != null)
+        TMP_FontAsset subtitleFont = TMP_Settings.defaultFontAsset;
+        if (subtitleFont == null) subtitleFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/Roboto-Bold SDF");
+        if (subtitleFont != null)
         {
-            dialogueNameText.font = robotoFont;
-            dialogueContentText.font = robotoFont;
+            dialogueNameText.font = subtitleFont;
+            dialogueContentText.font = subtitleFont;
         }
+
+        // Thêm bóng nhẹ để chữ trắng nổi rõ trên mọi nền sáng/tối
+        Shadow nameShadow = nameGO.AddComponent<Shadow>();
+        nameShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        nameShadow.effectDistance = new Vector2(1.5f, -1.5f);
+
+        Shadow contentShadow = contentGO.AddComponent<Shadow>();
+        contentShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        contentShadow.effectDistance = new Vector2(1.5f, -1.5f);
 
         dialoguePanel = panelGO;
         dialoguePanel.SetActive(false);
@@ -1164,7 +2113,7 @@ public class NPCInspectionManager : MonoBehaviour
 
         if (dialogueNameText != null)
         {
-            dialogueNameText.text = $"[ {speakerName} ]";
+            dialogueNameText.text = speakerName;
         }
 
         dialogueContentText.text = "";
@@ -1219,12 +2168,13 @@ public class NPCInspectionManager : MonoBehaviour
             if (src == null)
             {
                 src = currentNPCObject.AddComponent<AudioSource>();
-                src.spatialBlend = 0.75f; // Âm thanh định hướng 3D trong không gian
-                src.minDistance = 2f;
-                src.maxDistance = 25f;
-                src.rolloffMode = AudioRolloffMode.Linear;
             }
 
+            src.spatialBlend = 0.65f; // Âm thanh định hướng 3D vừa phải để nghe rõ giọng nói qua cửa kính bốt gác
+            src.minDistance = 2.5f;
+            src.maxDistance = 25f;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            src.pitch = 1.0f;
             src.clip = clip;
             src.volume = 1.0f;
             src.Play();
@@ -1290,24 +2240,42 @@ public class NPCInspectionManager : MonoBehaviour
                 ? "Officer... I am... normal... Please let me in..."
                 : "Hello officer! Here are my papers, please check them!");
 
-        AudioClip arriveVoice = currentProfile.GetEffectiveArriveClip();
+        AudioClip arriveVoice = IsBoomerProfile(currentProfile) ? null : currentProfile.GetEffectiveArriveClip();
         float arriveShowTime = (arriveVoice != null && arriveVoice.length > 0) ? Mathf.Max(4.5f, arriveVoice.length + 1.2f) : 5.0f;
         ShowDialogue(currentProfile.npcName, firstLine, arriveShowTime, arriveVoice);
 
-        // Chờ hết câu thoại đầu tiên + nghỉ trước khi bắt đầu chuỗi thanh minh
-        yield return new WaitForSeconds(arriveShowTime + 3.0f);
+        // Chờ hết câu thoại đầu tiên + nghỉ ngắn
+        yield return new WaitForSeconds(arriveShowTime + 1.2f);
+
+        // Nếu NPC này là ĐỘT BIẾN -> Player thốt lên 1 câu cảm thán giật gân/hoảng sợ ngẫu nhiên!
+        bool isCurrentMutant = currentProfile.isMutant;
+        if (!isCurrentMutant && currentNPCObject != null)
+        {
+            NPCDogBarkBehavior dogBark = currentNPCObject.GetComponentInChildren<NPCDogBarkBehavior>();
+            if (dogBark != null && dogBark.isMutant) isCurrentMutant = true;
+        }
+
+        if (isCurrentMutant && isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null && currentNPCObject.activeInHierarchy)
+        {
+            TriggerPlayerMutantReaction(out float reactionDur);
+            yield return new WaitForSeconds(reactionDur + 1.5f);
+        }
+        else
+        {
+            yield return new WaitForSeconds(1.8f);
+        }
 
         string[] defenseLines = currentProfile.GetEffectiveDefenseDialogues();
         int lineIdx = 0;
 
         // Vòng lặp liên tục thanh minh / biện hộ khi đang đứng chờ quyết định
-        while (isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null)
+        while (isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null && currentNPCObject.activeInHierarchy)
         {
             string line = (defenseLines != null && defenseLines.Length > 0)
                 ? defenseLines[lineIdx % defenseLines.Length]
                 : "";
 
-            AudioClip voice = currentProfile.GetEffectiveDefenseClip(lineIdx);
+            AudioClip voice = IsBoomerProfile(currentProfile) ? null : currentProfile.GetEffectiveDefenseClip(lineIdx);
             lineIdx++;
 
             float showTime = (voice != null && voice.length > 0) ? Mathf.Max(4.5f, voice.length + 1.2f) : 5.0f;

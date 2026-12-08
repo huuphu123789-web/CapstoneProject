@@ -11,7 +11,13 @@ public class ButtonManager : MonoBehaviour
 {
    [SerializeField] public GameObject settingPanel;
    [SerializeField] private GameObject mainmenuPanel;
+   [SerializeField] private GameObject startGameButtonObject;
+   [SerializeField] private GameObject continueButtonObject;
    [SerializeField] private TextMeshProUGUI jumpScareText;
+
+   private bool hasCachedMenuButtonPositions = false;
+   private Vector2 startButtonPosWithContinue;
+   private Vector2 startButtonPosWithoutContinue;
 
    [Header("=== Scene Transition (Fade) ===")]
    [Tooltip("Thời gian mờ tối màn hình khi nhấn Play (giây)")]
@@ -19,8 +25,15 @@ public class ButtonManager : MonoBehaviour
    [Tooltip("Thời gian mở sáng dần màn hình khi vào Night-1 (giây)")]
    [SerializeField] private float fadeInDuration = 2.0f;
    [Tooltip("Tên scene cần nạp khi Play (để trống sẽ dùng build index 1)")]
-   [SerializeField] private string targetSceneName = "Night-1";
+   [SerializeField] private string targetSceneName = "Night-1 (new)";
 
+
+    public static ButtonManager instance;
+
+    void Awake()
+    {
+        instance = this;
+    }
 
     void Start()
     {
@@ -39,6 +52,74 @@ public class ButtonManager : MonoBehaviour
         }
 
         DisableButtonNavigation();
+        RefreshContinueButtonVisibility();
+    }
+
+    /// <summary>
+    /// Chỉ hiện nút Continues khi người chơi đã có ít nhất 1 file save; xóa hết save -> tự ẩn ngay
+    /// và tự hạ vị trí nút Start Game xuống nằm ngay trên Setting (có save lại đẩy Start Game lên).
+    /// </summary>
+    public void RefreshContinueButtonVisibility()
+    {
+        if (mainmenuPanel != null && (continueButtonObject == null || startGameButtonObject == null))
+        {
+            UnityEngine.UI.Button[] buttons = mainmenuPanel.GetComponentsInChildren<UnityEngine.UI.Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                string n = buttons[i].gameObject.name.ToLowerInvariant();
+                TextMeshProUGUI lbl = buttons[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                string t = (lbl != null && !string.IsNullOrEmpty(lbl.text)) ? lbl.text.Trim().ToLowerInvariant() : "";
+
+                if (continueButtonObject == null &&
+                    (n.Contains("continue") || t == "continue" || t == "continues" || t == "tiếp tục"))
+                {
+                    continueButtonObject = buttons[i].gameObject;
+                }
+
+                if (startGameButtonObject == null &&
+                    (n.Contains("start") || n.Contains("play") || t == "start game" || t == "bắt đầu" || t == "play" || t == "new game" || t == "chơi mới"))
+                {
+                    startGameButtonObject = buttons[i].gameObject;
+                }
+            }
+        }
+
+        if (continueButtonObject == null) return;
+
+        bool hasSave = SaveSlotManager.HasAnySave();
+        continueButtonObject.SetActive(hasSave);
+
+        // Nếu có nút Start Game -> tự đẩy lên khi có Continues và hạ xuống đúng vị trí trên Setting khi không có Continues
+        if (startGameButtonObject != null)
+        {
+            RectTransform startRT = startGameButtonObject.GetComponent<RectTransform>();
+            RectTransform contRT = continueButtonObject.GetComponent<RectTransform>();
+
+            if (startRT != null && contRT != null)
+            {
+                // Nếu không dùng VerticalLayoutGroup thì chủ động chỉnh anchoredPosition cho chuẩn khít
+                UnityEngine.UI.VerticalLayoutGroup vlg = startRT.parent != null
+                    ? startRT.parent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>()
+                    : null;
+
+                if (vlg != null && vlg.enabled)
+                {
+                    UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(startRT.parent as RectTransform);
+                }
+                else
+                {
+                    if (!hasCachedMenuButtonPositions)
+                    {
+                        startButtonPosWithContinue = startRT.anchoredPosition;
+                        startButtonPosWithoutContinue = new Vector2(startRT.anchoredPosition.x, contRT.anchoredPosition.y);
+                        hasCachedMenuButtonPositions = true;
+                    }
+
+                    startRT.anchoredPosition = hasSave ? startButtonPosWithContinue : startButtonPosWithoutContinue;
+                }
+            }
+        }
     }
 
     private void DisableButtonNavigation()
@@ -68,31 +149,51 @@ public class ButtonManager : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            if (settingPanel != null && settingPanel.activeSelf)
+            {
+                CloseSetting();
+            }
+        }
     }
 
     public void StartGame()
     {
-        if (SceneFader.Instance != null)
+        string sceneToLoad = !string.IsNullOrEmpty(targetSceneName) ? targetSceneName : "Night-1 (new)";
+
+        // Nếu cả 3 ô Save đều đã có dữ liệu -> mở bảng hỏi người chơi muốn xóa ô nào để bắt đầu game mới
+        if (SaveSlotManager.AreAllSlotsFull())
         {
-            if (!string.IsNullOrEmpty(targetSceneName))
+            ResetSelectables(mainmenuPanel);
+            if (mainmenuPanel != null) mainmenuPanel.SetActive(false);
+
+            SaveSlotSelectionUI.GetOrCreate().OpenForOverwriteNewGame(sceneToLoad, () =>
             {
-                SceneFader.Instance.FadeToScene(targetSceneName, fadeOutDuration, fadeInDuration);
-            }
-            else
-            {
-                SceneFader.Instance.FadeToScene(1, fadeOutDuration, fadeInDuration);
-            }
+                if (mainmenuPanel != null) mainmenuPanel.SetActive(true);
+                RefreshContinueButtonVisibility();
+                ResetSelectables(mainmenuPanel);
+                StartCoroutine(ClearSelectionNextFrame());
+            });
+            return;
         }
-        else
-        {
-            SceneManager.LoadScene(1);
-        }
+
+        // Còn ít nhất 1 ô trống -> tự động lưu vào ô trống đầu tiên và load màn chơi luôn
+        LevelManager.Instance.StartNewGame(sceneToLoad);
     }
 
     public void Continue()
     {
-        
+        ResetSelectables(mainmenuPanel);
+        if (mainmenuPanel != null) mainmenuPanel.SetActive(false);
+
+        SaveSlotSelectionUI.GetOrCreate().Open(() =>
+        {
+            if (mainmenuPanel != null) mainmenuPanel.SetActive(true);
+            RefreshContinueButtonVisibility();
+            ResetSelectables(mainmenuPanel);
+            StartCoroutine(ClearSelectionNextFrame());
+        });
     }
 
      public void OpenSetting()

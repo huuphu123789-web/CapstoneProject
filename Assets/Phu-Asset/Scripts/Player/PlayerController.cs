@@ -37,6 +37,11 @@ public class PlayerController : MonoBehaviour
     private Vector3 velocity;
     [HideInInspector] public bool isGrounded;
     public bool IsGrounded => isGrounded;
+    [HideInInspector] public bool isMoving;
+    public bool IsMoving => isMoving;
+    [HideInInspector] public bool isSprinting;
+    public bool IsSprinting => isSprinting;
+    private bool isSprintToggled = false;
     private float footStepTimer;//* Bộ đếm thời gian bước chân
     private int nonPlayerMask;
 
@@ -112,6 +117,10 @@ public class PlayerController : MonoBehaviour
 
         Debug.Log($"[PlayerController] Đã dịch chuyển Player tới: {targetPosition}");
     }
+    void Awake()
+{
+    Application.targetFrameRate = 60; // Khóa cứng game ở 60 FPS mượt mà
+}
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
@@ -134,14 +143,25 @@ public class PlayerController : MonoBehaviour
                 hud = gameObject.AddComponent<PlayerHUDManager>();
             }
         }
+
+        // Tự động gắn HeadBobbing vào Camera nếu chưa có
+        Camera cam = Camera.main;
+        if (cam != null && cam.GetComponent<HeadBobbing>() == null)
+        {
+            cam.gameObject.AddComponent<HeadBobbing>();
+        }
     }
 
     // Update is called once per frame
     void Update()
     {
-        // Dừng mọi xử lý khi game đang Pause
-        if (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused)
+        // Dừng mọi xử lý khi game đang Pause hoặc đang xem màn hình CCTV
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV)
+        {
+            isMoving = false;
+            isSprinting = false;
             return;
+        }
 
         UpdateGroundedState();
 
@@ -172,24 +192,44 @@ public class PlayerController : MonoBehaviour
 
     public void PlayerMove()
     {
-        //*Lay du lieu nhap vao tu ban phim
-        float x = Input.GetAxis("Horizontal"); //* Truc ngang AD or Trai Phai
-        float z = Input.GetAxis("Vertical"); //*Truc doc WS or Len Xuong
-       
+        //*Lay du lieu nhap vao tu ban phim theo KeybindManager (ho tro doi phim trong Setting -> Controls)
+        Vector2 moveInput = KeybindManager.GetMoveVector();
+        float x = moveInput.x;
+        float z = moveInput.y;
+
         //*Tinh toan huong di chuyen dua tren huog quay cua Player
         Vector3 move = transform.right * x + transform.forward * z;
         //*Ra lenh cho Character Controller  di chuyen nhan vat
         
-        bool isMoving = (move.magnitude > 0.1f);
+        isMoving = (move.magnitude > 0.1f);
 
-        // Kiểm tra khả năng chạy nhanh từ HUD (chống giật loop animation khi hết thể lực)
+        // Check stamina from HUD
         bool canSprint = true;
         if (PlayerHUDManager.instance != null)
         {
             canSprint = PlayerHUDManager.instance.CanSprint();
         }
 
-        bool isSprinting = isMoving && Input.GetKey(KeyCode.LeftShift) && canSprint;
+        // Sprint Mode: 0 = Hold, 1 = Toggle
+        int sprintMode = PlayerPrefs.GetInt("SprintMode", 0);
+        if (sprintMode == 1)
+        {
+            if (KeybindManager.GetKeyDown(GameAction.Sprint))
+            {
+                isSprintToggled = !isSprintToggled;
+            }
+            if (!isMoving || !canSprint)
+            {
+                isSprintToggled = false;
+            }
+        }
+        else
+        {
+            isSprintToggled = false;
+        }
+
+        bool sprintInput = (sprintMode == 1) ? isSprintToggled : KeybindManager.GetKeyHeld(GameAction.Sprint);
+        isSprinting = isMoving && sprintInput && canSprint;
 
         // Xử lý Di chuyển & Animation chuẩn xác (chỉ gọi Move đúng 1 lần duy nhất)
         if (isSprinting)
@@ -243,8 +283,8 @@ public class PlayerController : MonoBehaviour
             velocity.y = -2f;
         }
 
-        //*Xu li nhay
-        if (Input.GetButtonDown("Jump") && isGrounded)
+        //*Xu li nhay theo phim da gan trong KeybindManager
+        if (KeybindManager.GetKeyDown(GameAction.Jump) && isGrounded)
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
         }
