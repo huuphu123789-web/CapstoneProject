@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2938704706737478972}
   m_Layer: 0
-  m_Name: Toggle4
+  m_Name: CheckCamera
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -440,6 +440,8 @@ GameObject:
   - component: {fileID: 3209691346449060281}
   - component: {fileID: 7222846739213675120}
   - component: {fileID: 4142801098458992937}
+  - component: {fileID: 2655371847373454805}
+  - component: {fileID: 8828254032128435789}
   m_Layer: 0
   m_Name: Off
   m_TagString: Untagged
@@ -519,6 +521,41 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &2655371847373454805
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 783121133118053532}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.0154, y: 0.02359854, z: 0.014231617}
+  m_Center: {x: 0, y: 0.01179927, z: -0.00044741295}
+--- !u!114 &8828254032128435789
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 783121133118053532}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fd330c8e61383f4fb51193dc41e2da2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CCTVInteract
+  cctvPanel: {fileID: 0}
+  cctvCamera: {fileID: 0}
 --- !u!1 &820201279836297039
 GameObject:
   m_ObjectHideFlags: 0
@@ -1257,7 +1294,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: somthing
+  m_text: Camera
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 32f31ffd4bd55403d9dac83324fdd680, type: 2}
   m_sharedMaterial: {fileID: 5143839559249315238, guid: 32f31ffd4bd55403d9dac83324fdd680, type: 2}

@@ -11,8 +11,8 @@ public class PlayerBodyRotator : MonoBehaviour
 
     void LateUpdate()
     {
-        // Dừng hoàn toàn khi game đang Pause
-        if (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused)
+        // Dừng hoàn toàn khi game đang Pause hoặc đang xem CCTV
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV)
             return;
 
         // Lấy góc Y (trái/phải) của Main Camera

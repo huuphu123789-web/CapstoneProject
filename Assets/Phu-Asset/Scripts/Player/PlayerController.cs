@@ -155,9 +155,13 @@ public class PlayerController : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        // Dừng mọi xử lý khi game đang Pause
-        if (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused)
+        // Dừng mọi xử lý khi game đang Pause hoặc đang xem màn hình CCTV
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV)
+        {
+            isMoving = false;
+            isSprinting = false;
             return;
+        }
 
         UpdateGroundedState();
 

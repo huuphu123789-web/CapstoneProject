@@ -42,6 +42,9 @@ public class LocalizationManager : MonoBehaviour
         ("Main Menu", "Menu Chính"),
         ("MainMenu", "Menu Chính"),
         ("Save & Quit", "Lưu & Thoát"),
+        ("Save & Exit", "Lưu & Thoát"),
+        ("Save And Exit", "Lưu & Thoát"),
+        ("Save and Exit", "Lưu & Thoát"),
 
         // Setting Tabs
         ("GamePlay", "Lối Chơi"),
@@ -122,6 +125,13 @@ public class LocalizationManager : MonoBehaviour
         ("Inspect Documents", "Kiểm Tra Hồ Sơ"),
         ("Approve Pass", "Cho Qua Cổng"),
         ("Deny Entry", "Từ Chối Vào"),
+        ("Check Camera", "Xem Camera"),
+        ("Answer Phone", "Nghe Điện Thoại"),
+        ("Take Gun", "Lấy Súng"),
+        ("Take Flashlight", "Lấy Đèn Pin"),
+        ("Take Ammo", "Lấy Đạn"),
+        ("Open Drawer", "Mở Ngăn Kéo"),
+        ("Close Drawer", "Đóng Ngăn Kéo"),
         ("Open Door", "Mở Cửa"),
         ("Close Door", "Đóng Cửa"),
         ("Open", "Mở"),

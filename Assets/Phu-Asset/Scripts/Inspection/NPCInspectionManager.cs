@@ -155,12 +155,43 @@ public class NPCInspectionManager : MonoBehaviour
     [Tooltip("Tự động nạp mẫu khi danh sách trống. Tắt (false) để bạn tự thiết lập 4 mẫu trong Inspector.")]
     public bool autoPopulateDefaults = false;
 
+    [Header("=== SINH 12 NPC NGẪU NHIÊN MỖI NIGHT ===")]
+    [Tooltip("Tick = Tự động sinh danh sách NPC ngẫu nhiên theo tỉ lệ Normal/Mutant + NPC cố định hù dọa ở đầu mỗi Night.")]
+    public bool useRandomNightGenerator = false;
+
+    [Tooltip("Asset kho NPC dùng chung (Create -> Border Anomaly -> NPC Roster Database). Dùng chung cho mọi Night.")]
+    public NPCRosterDatabase rosterDatabase;
+
+    [Tooltip("Số lượng NPC Người thường mỗi Night (mặc định 6)")]
+    [Min(0)] public int normalCountPerNight = 6;
+
+    [Tooltip("Số lượng NPC Đột biến mỗi Night (mặc định 6 - ĐÃ bao gồm các NPC đột biến cố định bên dưới)")]
+    [Min(0)] public int mutantCountPerNight = 6;
+
+    [Tooltip("Danh sách NPC cố định chắc chắn xuất hiện trong Night này để hù dọa người chơi (ví dụ kéo 2 con Jumper + Screamer vào đây)")]
+    public List<NPCInspectionProfile> guaranteedScareNPCs = new List<NPCInspectionProfile>();
+
+    [Tooltip("Lượt đầu tiên (#01) luôn là NPC Người thường để người chơi làm quen nhịp đầu đêm")]
+    public bool firstNPCAlwaysNormal = true;
+
+    [Tooltip("Tự động tách 2 NPC cố định ra nửa đầu đêm (lượt 3–6) và nửa cuối đêm (lượt 8–12) để giữ căng thẳng")]
+    public bool spreadGuaranteedScares = true;
+
+    [Tooltip("Số lượng NPC Đột biến tối đa được phép xuất hiện liên tiếp")]
+    [Range(1, 6)] public int maxConsecutiveMutants = 3;
+
     [Header("=== TỰ ĐỘNG BẮT ĐẦU KIỂM TRA ===")]
     [Tooltip("Bật (tick) nếu muốn bắt đầu cho NPC đi vào kiểm tra ngay khi bấm Play (bất kể có TaskManager hay không)")]
     public bool startInspectionOnStart = false;
 
     [Tooltip("Nếu trong Scene chưa gắn TaskManager, tự động bắt đầu kiểm tra NPC sau 1 giây để test ngay")]
     public bool autoStartIfNoTaskManager = true;
+
+    [Tooltip("Night 1: Chờ người chơi nghe xong điện thoại Chỉ Huy VÀ đã lấy súng rồi mới bắt đầu cho NPC đầu tiên tới cổng")]
+    public bool waitForPhoneAndGunBeforeStart = true;
+
+    [Tooltip("Thời gian trễ (giây) sau khi đã nghe điện thoại + lấy súng xong thì NPC đầu tiên bắt đầu tiến tới")]
+    public float delayAfterPrepComplete = 1.5f;
 
     [Header("=== CÁC ĐIỂM TỌA ĐỘ TRONG SCENE ===")]
     [Tooltip("Điểm đứng chờ kiểm tra trước bốt gác (inspectionZone / InspectionZone)")]
@@ -243,20 +274,170 @@ public class NPCInspectionManager : MonoBehaviour
     void Start()
     {
         EnsureSceneReferences();
+        if (useRandomNightGenerator)
+        {
+            GenerateRandomNightQueue();
+        }
         EnsureDefaultProfiles();
         ValidateOrFormatNPCNames();
         EnsureDeskAndButtons();
         EnsureDialogueUI();
+        EnsureNight1CommanderPhone();
         EnsureUniqueDialoguesAssigned();
         EnsureVoiceClipsAssigned();
         EnsurePlayerReactionVoicesAssigned();
         EnsureDocumentTexturesAssigned();
 
         bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
-        if (startInspectionOnStart || (autoStartIfNoTaskManager && noTaskManager))
+        bool hasNight1Phone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
+
+        if (waitForPhoneAndGunBeforeStart && hasNight1Phone)
+        {
+            StartCoroutine(WaitForNight1PrepAndStartRoutine());
+        }
+        else if (startInspectionOnStart || (autoStartIfNoTaskManager && noTaskManager))
         {
             Invoke(nameof(StartGateInspection), 1.0f);
         }
+    }
+
+    private bool IsNight1SceneName()
+    {
+        string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
+        return sceneName.Contains("night-1") || sceneName.Contains("night 1") || sceneName.Contains("night1");
+    }
+
+    private bool HasPlayerPickedUpGun()
+    {
+        if (TaskManager.instance != null && TaskManager.instance.hasGun) return true;
+
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            PlayerGun g = allGuns[i];
+            if (g == null) continue;
+            if (g.HasGun || (g.gameObject.activeInHierarchy && !g.IsHolstered))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasPickupTypeInScene(EquipmentPickupType type)
+    {
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            if (pickups[i] != null && pickups[i].equipmentType == type)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasPlayerPickedUpFlashlight()
+    {
+        if (EquipmentPickup.HasPickedUpFlashlight) return true;
+        if (TaskManager.instance != null && TaskManager.instance.hasFlashlight) return true;
+        return false;
+    }
+
+    private bool HasPlayerPickedUpAmmo()
+    {
+        if (EquipmentPickup.HasPickedUpAmmo || PlayerGun.storedAmmo > 0) return true;
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            if (allGuns[i] != null && allGuns[i].CurrentAmmo > 0) return true;
+        }
+        return false;
+    }
+
+    private IEnumerator WaitForNight1PrepAndStartRoutine()
+    {
+        bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
+        bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
+
+        Debug.Log($"[NPCInspectionManager] Đang chờ chuẩn bị đầu Night 1: Điện thoại + Súng{(requireFlashlight ? " + Đèn pin" : "")}{(requireAmmo ? " + Đạn" : "")}...");
+
+        while (!isInspectionActive)
+        {
+            bool phoneDone = (Night1CommanderPhone.Instance == null) || Night1CommanderPhone.Instance.HasCompletedCall;
+            bool gunPicked = HasPlayerPickedUpGun();
+            bool flashDone = !requireFlashlight || HasPlayerPickedUpFlashlight();
+            bool ammoDone = !requireAmmo || HasPlayerPickedUpAmmo();
+
+            if (phoneDone && gunPicked && flashDone && ammoDone)
+            {
+                // Nếu trong Scene có gắn Cutscene xe tị nạn chạy tới khi mở cửa kho -> nhường cho Cutscene gọi StartGateInspection() sau khi xe dừng!
+                if (FindAnyObjectByType<RefugeeTruckArrivalCutscene>() != null)
+                {
+                    Debug.Log("[NPCInspectionManager] Đã chuẩn bị đủ trang bị -> Chờ người chơi ra khỏi cửa kho để chạy Cutscene xe tị nạn rồi mới gọi NPC #01!");
+                    yield break;
+                }
+
+                Debug.Log("[NPCInspectionManager] Đã chuẩn bị đầy đủ trang bị đầu Night 1 -> Bắt đầu ca trực kiểm tra NPC!");
+                yield return new WaitForSeconds(Mathf.Max(0.2f, delayAfterPrepComplete));
+                if (!isInspectionActive)
+                {
+                    StartGateInspection();
+                }
+                yield break;
+            }
+
+            yield return new WaitForSeconds(0.25f);
+        }
+    }
+
+    /// <summary>
+    /// Sinh danh sách NPC ngẫu nhiên cho Night hiện tại theo tỉ lệ Normal/Mutant và danh sách NPC cố định hù dọa.
+    /// Có thể bấm chuột phải vào component NPCInspectionManager -> "Test Sinh Danh Sách NPC Cho Night Ngay" để xem thử.
+    /// </summary>
+    [ContextMenu("Test Sinh Danh Sách NPC Cho Night Ngay")]
+    public void GenerateRandomNightQueue()
+    {
+        // Nếu chưa gắn rosterDatabase, tận dụng tạm npcQueue hiện có chia làm 2 pool fallback
+        List<NPCInspectionProfile> fallbackNormals = new List<NPCInspectionProfile>();
+        List<NPCInspectionProfile> fallbackMutants = new List<NPCInspectionProfile>();
+        if (rosterDatabase == null && npcQueue != null)
+        {
+            for (int i = 0; i < npcQueue.Count; i++)
+            {
+                NPCInspectionProfile p = npcQueue[i];
+                if (p == null || p.npcPrefab == null) continue;
+                if (p.isMutant) fallbackMutants.Add(p);
+                else fallbackNormals.Add(p);
+            }
+        }
+
+        NightNPCQueueGenerator.Config cfg = new NightNPCQueueGenerator.Config
+        {
+            database = rosterDatabase,
+            fallbackNormalPool = fallbackNormals,
+            fallbackMutantPool = fallbackMutants,
+            guaranteedScareNPCs = guaranteedScareNPCs,
+            normalCount = normalCountPerNight,
+            mutantCount = mutantCountPerNight,
+            firstNPCAlwaysNormal = firstNPCAlwaysNormal,
+            spreadGuaranteedScares = spreadGuaranteedScares,
+            maxConsecutiveMutants = maxConsecutiveMutants
+        };
+
+        List<NPCInspectionProfile> generated = NightNPCQueueGenerator.Generate(cfg);
+        if (generated != null && generated.Count > 0)
+        {
+            npcQueue = generated;
+        }
+        else
+        {
+            Debug.LogWarning("[NPCInspectionManager] Không sinh được danh sách NPC ngẫu nhiên (kho đang trống). Giữ nguyên npcQueue hiện tại.");
+        }
+    }
+
+    [ContextMenu("Reset Lịch Sử NPC Đã Kiểm Tra")]
+    public void ResetInspectedNPCHistory()
+    {
+        NightNPCQueueGenerator.ResetInspectedHistory();
     }
 
     void Update()
@@ -947,11 +1128,48 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Tự động gắn Night1CommanderPhone lên GameObject tên "Phone" trong Night-1 nếu chưa gắn tay trong Inspector
+    /// </summary>
+    private void EnsureNight1CommanderPhone()
+    {
+        if (FindAnyObjectByType<Night1CommanderPhone>(FindObjectsInactive.Include) != null) return;
+
+        string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
+        if (!sceneName.Contains("night-1") && !sceneName.Contains("night 1") && !sceneName.Contains("night1")) return;
+
+        GameObject phoneObj = GameObject.Find("Phone");
+        if (phoneObj == null)
+        {
+            Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name.Equals("Phone", StringComparison.OrdinalIgnoreCase))
+                {
+                    phoneObj = all[i].gameObject;
+                    break;
+                }
+            }
+        }
+
+        if (phoneObj != null && phoneObj.GetComponent<Night1CommanderPhone>() == null)
+        {
+            phoneObj.AddComponent<Night1CommanderPhone>();
+            Debug.Log("[NPCInspectionManager] Đã tự động gắn Night1CommanderPhone lên GameObject 'Phone' cho cuộc gọi mở đầu Night 1!");
+        }
+    }
+
+    /// <summary>
     /// Kích hoạt bắt đầu nhiệm vụ kiểm tra cổng gác (được TaskManager gọi khi xong 4 việc dọn dẹp)
     /// </summary>
     public void StartGateInspection()
     {
         if (isInspectionActive) return;
+        if (waitForPhoneAndGunBeforeStart && IsNight1SceneName() &&
+            Night1CommanderPhone.Instance != null && !Night1CommanderPhone.Instance.HasCompletedCall)
+        {
+            Debug.Log("[NPCInspectionManager] Đang chờ nghe xong điện thoại Chỉ Huy trước khi gọi NPC đầu tiên.");
+            return;
+        }
         isInspectionActive = true;
         currentNPCIndex = -1;
 
@@ -1315,6 +1533,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (refusingGlitch != null && refusingGlitch.IsRefusingToLeave) return;
 
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
 
         StopDefenseDialogueLoop();
         AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveApproveClip() : null;
@@ -1344,6 +1563,7 @@ public class NPCInspectionManager : MonoBehaviour
 
             // NGUY HIỂM: Cho nhầm đột biến vào căn cứ!
             Debug.LogWarning("[NPCInspectionManager] CẢNH BÁO: Người chơi đã cho ĐỘT BIẾN qua cổng!");
+            GameOutcomeManager.Instance.RecordMutantBreach();
             TriggerBreachAlarm();
             StartCoroutine(MutantAttackRoutine());
         }
@@ -1351,6 +1571,7 @@ public class NPCInspectionManager : MonoBehaviour
         {
             // ĐÚNG ĐẮN: Người thường được vào an toàn
             Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Cho công dân bình thường qua cổng an toàn.");
+            GameOutcomeManager.Instance.RecordHumanSaved();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -1371,8 +1592,7 @@ public class NPCInspectionManager : MonoBehaviour
         NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
         if (glitch != null && glitch.isAnomaly && glitch.requireGunToFlee)
         {
-            PlayerGun gun = PlayerGun.GetPlayerGun();
-            bool isGunDrawn = gun != null && gun.gameObject.activeInHierarchy && !gun.IsHolstered;
+            bool isGunDrawn = NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
 
             if (!isGunDrawn)
             {
@@ -1399,6 +1619,7 @@ public class NPCInspectionManager : MonoBehaviour
         }
 
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
 
         StopDefenseDialogueLoop();
         AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveDenyClip() : null;
@@ -1414,6 +1635,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (dogBark != null && dogBark.ShouldJumpscareOnDeny())
         {
             Debug.Log("[NPCInspectionManager] Người chơi bấm DENY và bị JUMPSCARE bằng tấm hình kinh dị!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -1431,6 +1653,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (jumper != null && !jumper.hasTriggeredScare)
         {
             Debug.Log("[NPCInspectionManager] Người chơi bấm DENY và bị NPC Jumper vồ thẳng vào mặt!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -1444,6 +1667,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (floating != null)
         {
             Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã từ chối NPC Floating -> Bay lơ lửng vòng vòng rồi bay lên trời biến mất!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             ShowDialogue(currentProfile != null ? currentProfile.npcName : "Floating Mutant", denyText, dur, voice);
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
@@ -1469,6 +1693,7 @@ public class NPCInspectionManager : MonoBehaviour
         {
             // ĐÚNG ĐẮN: Phát hiện và đuổi đột biến
             Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã phát hiện và từ chối sinh vật đột biến!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             ShowDialogue(currentProfile != null ? currentProfile.npcName : "Mutant", denyText, dur, voice);
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
@@ -1481,6 +1706,7 @@ public class NPCInspectionManager : MonoBehaviour
         {
             // Nhầm lẫn: Đuổi người thường
             Debug.LogWarning("[NPCInspectionManager] Bạn đã từ chối một người bình thường.");
+            GameOutcomeManager.Instance.RecordHumanDenied();
             ShowDialogue(currentProfile != null ? currentProfile.npcName : "Citizen", denyText, dur, voice);
             StartCoroutine(NPCDismissedRoutine());
         }
@@ -1493,6 +1719,8 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        GameOutcomeManager.Instance.RecordMutantBlocked();
 
         StopDefenseDialogueLoop();
 
@@ -1525,6 +1753,7 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
 
         NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
         if (glitch != null)
@@ -1538,6 +1767,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (currentProfile != null && currentProfile.isMutant)
         {
             Debug.Log("[NPCInspectionManager] TUYỆT VỜI! Bạn đã dùng súng tiêu diệt sinh vật đột biến tại chỗ!");
+            GameOutcomeManager.Instance.RecordMutantBlocked();
             if (correctDecisionChime != null && AudioManager.instance != null)
             {
                 AudioManager.instance.PlaySFX(correctDecisionChime);
@@ -1546,6 +1776,11 @@ public class NPCInspectionManager : MonoBehaviour
         else
         {
             Debug.LogWarning("[NPCInspectionManager] Bạn đã bắn nhầm một người dân vô tội!");
+            GameOutcomeManager.Instance.RecordInnocentKilled();
+            bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+            ShowDialogue(isVi ? "Sĩ Quan" : "Officer",
+                isVi ? "Trời ơi... đó là người thật mà!!" : "God... no... that was a real human!!",
+                3.2f, null);
         }
 
         if (InspectionDeskInteractable.instance != null)
@@ -1571,6 +1806,8 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        GameOutcomeManager.Instance.RecordMutantBlocked();
         isCurrentNPCAtDesk = false;
 
         StopDefenseDialogueLoop();
@@ -1732,6 +1969,9 @@ public class NPCInspectionManager : MonoBehaviour
         {
             TaskManager.instance.CompleteGateInspection();
         }
+
+        // Hiển thị Báo Cáo Ca Trực (Night 1/2) hoặc kích hoạt Good / Bad Ending (Night 3)
+        GameOutcomeManager.Instance.OnNightInspectionCompleted();
     }
 
     // ================= HỆ THỐNG PHỤ ĐỀ & LỜI THOẠI BIỆN HỘ CỦA NPC =================
