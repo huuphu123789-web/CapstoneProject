@@ -205,6 +205,8 @@ public class LevelManager : MonoBehaviour
             : (levels.Count > 0 ? levels[0].sceneName : "Night-1 (new)");
         string target = ResolveLoadableSceneName(requested);
 
+        NightNPCQueueGenerator.ResetInspectedHistory();
+        GameOutcomeManager.ResetAllStatsForNewGame();
         SaveSlotManager.SaveSlot(slotIndex, target, GetLevelDisplayTitle(target), 0);
         PlayerPrefs.SetString(PREF_LAST_LEVEL, target);
         PlayerPrefs.Save();

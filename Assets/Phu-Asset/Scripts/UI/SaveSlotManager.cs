@@ -97,6 +97,24 @@ public static class SaveSlotManager
         }
     }
 
+    public static bool HasAnySave()
+    {
+        for (int i = 1; i <= MAX_SLOTS; i++)
+        {
+            if (HasSave(i)) return true;
+        }
+        return false;
+    }
+
+    public static bool AreAllSlotsFull()
+    {
+        for (int i = 1; i <= MAX_SLOTS; i++)
+        {
+            if (!HasSave(i)) return false;
+        }
+        return true;
+    }
+
     public static int PickSlotForNewGame()
     {
         for (int i = 1; i <= MAX_SLOTS; i++)
@@ -124,6 +142,8 @@ public class SaveSlotSelectionUI : MonoBehaviour
     private GameObject confirmOverlay;
     private TextMeshProUGUI confirmMessageText;
     private int pendingDeleteSlot = -1;
+    private bool isOverwriteNewGameMode = false;
+    private string pendingNewGameScene = "";
     private TMP_FontAsset uiFont;
     private Action onClosedCallback;
 
@@ -178,6 +198,22 @@ public class SaveSlotSelectionUI : MonoBehaviour
 
     public void Open(Action onClosed = null)
     {
+        isOverwriteNewGameMode = false;
+        pendingNewGameScene = "";
+        onClosedCallback = onClosed;
+        EnsureBuilt();
+        HideDeleteConfirm();
+        RefreshSlots();
+        if (panelRoot != null) panelRoot.SetActive(true);
+    }
+
+    /// <summary>
+    /// Mở bảng chọn ô lưu khi cả 3 ô đã đầy và người chơi bấm Start Game -> hỏi chọn 1 ô để xóa & chơi mới.
+    /// </summary>
+    public void OpenForOverwriteNewGame(string firstLevelOverride = "", Action onClosed = null)
+    {
+        isOverwriteNewGameMode = true;
+        pendingNewGameScene = firstLevelOverride ?? "";
         onClosedCallback = onClosed;
         EnsureBuilt();
         HideDeleteConfirm();
@@ -187,6 +223,8 @@ public class SaveSlotSelectionUI : MonoBehaviour
 
     public void Close()
     {
+        isOverwriteNewGameMode = false;
+        pendingNewGameScene = "";
         HideDeleteConfirm();
         if (panelRoot != null) panelRoot.SetActive(false);
         onClosedCallback?.Invoke();
@@ -351,14 +389,30 @@ public class SaveSlotSelectionUI : MonoBehaviour
             HideDeleteConfirm();
         });
 
-        confirmDeleteButtonText = CreateButton(btnsRow.transform, "DELETE", 170f, 48f, btnDeleteColor, btnDeleteHover, () =>
+        confirmDeleteButtonText = CreateButton(btnsRow.transform, "DELETE", 190f, 48f, btnDeleteColor, btnDeleteHover, () =>
         {
             PlayClickSound();
-            if (pendingDeleteSlot > 0)
+            int slotToDelete = pendingDeleteSlot;
+            bool startNewAfterDelete = isOverwriteNewGameMode;
+            string sceneForNewGame = pendingNewGameScene;
+
+            if (slotToDelete > 0)
             {
-                SaveSlotManager.DeleteSlot(pendingDeleteSlot);
+                SaveSlotManager.DeleteSlot(slotToDelete);
             }
             HideDeleteConfirm();
+
+            if (startNewAfterDelete && slotToDelete > 0)
+            {
+                // Đóng panel (không cần gọi onClosed mở lại MainMenu vì chuẩn bị load sang màn chơi mới!)
+                isOverwriteNewGameMode = false;
+                pendingNewGameScene = "";
+                onClosedCallback = null;
+                if (panelRoot != null) panelRoot.SetActive(false);
+                LevelManager.Instance.StartNewGameInSlot(slotToDelete, sceneForNewGame);
+                return;
+            }
+
             RefreshSlots();
         });
 
@@ -371,12 +425,26 @@ public class SaveSlotSelectionUI : MonoBehaviour
         pendingDeleteSlot = slotIndex;
         if (confirmMessageText != null)
         {
-            confirmMessageText.text = vi
-                ? $"<b>XÓA Ô LƯU {slotIndex}?</b>\n<size=20><color=#B0B5BE>Bạn có chắc chắn muốn xóa file lưu này không?\nHành động này không thể hoàn tác.</color></size>"
-                : $"<b>DELETE SAVE SLOT {slotIndex}?</b>\n<size=20><color=#B0B5BE>Are you sure you want to delete this save file?\nThis action cannot be undone.</color></size>";
+            if (isOverwriteNewGameMode)
+            {
+                confirmMessageText.text = vi
+                    ? $"<b>XÓA Ô LƯU {slotIndex} ĐỂ CHƠI MỚI?</b>\n<size=20><color=#B0B5BE>File lưu cũ ở ô này sẽ bị xóa vĩnh viễn\nvà thay bằng màn chơi mới.</color></size>"
+                    : $"<b>DELETE SAVE SLOT {slotIndex} & START NEW GAME?</b>\n<size=20><color=#B0B5BE>This existing save file will be permanently deleted\nand overwritten with a new game.</color></size>";
+            }
+            else
+            {
+                confirmMessageText.text = vi
+                    ? $"<b>XÓA Ô LƯU {slotIndex}?</b>\n<size=20><color=#B0B5BE>Bạn có chắc chắn muốn xóa file lưu này không?\nHành động này không thể hoàn tác.</color></size>"
+                    : $"<b>DELETE SAVE SLOT {slotIndex}?</b>\n<size=20><color=#B0B5BE>Are you sure you want to delete this save file?\nThis action cannot be undone.</color></size>";
+            }
         }
         if (confirmCancelButtonText != null) confirmCancelButtonText.text = vi ? "HỦY" : "CANCEL";
-        if (confirmDeleteButtonText != null) confirmDeleteButtonText.text = vi ? "XÓA" : "DELETE";
+        if (confirmDeleteButtonText != null)
+        {
+            confirmDeleteButtonText.text = isOverwriteNewGameMode
+                ? (vi ? "XÓA & CHƠI" : "DELETE & PLAY")
+                : (vi ? "XÓA" : "DELETE");
+        }
         if (confirmOverlay != null) confirmOverlay.SetActive(true);
     }
 
@@ -389,7 +457,21 @@ public class SaveSlotSelectionUI : MonoBehaviour
     public void RefreshSlots()
     {
         bool vi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-        if (panelTitleText != null) panelTitleText.text = vi ? "CHỌN FILE LƯU" : "SELECT SAVE FILE";
+        if (panelTitleText != null)
+        {
+            if (isOverwriteNewGameMode)
+            {
+                panelTitleText.fontSize = 30f;
+                panelTitleText.text = vi
+                    ? "ĐÃ ĐẦY 3 Ô LƯU\n<size=20><color=#E8C55A>Chọn 1 file lưu để xóa và bắt đầu game mới</color></size>"
+                    : "ALL 3 SAVE SLOTS FULL\n<size=20><color=#E8C55A>Choose a save file to delete and start a new game</color></size>";
+            }
+            else
+            {
+                panelTitleText.fontSize = 42f;
+                panelTitleText.text = vi ? "CHỌN FILE LƯU" : "SELECT SAVE FILE";
+            }
+        }
         if (backButtonText != null) backButtonText.text = vi ? "QUAY LẠI" : "BACK";
 
         if (slotsContainer == null) return;
@@ -460,7 +542,31 @@ public class SaveSlotSelectionUI : MonoBehaviour
 
         // Các nút hành động bên phải
         int capturedSlot = slotIndex;
-        if (data != null)
+        if (isOverwriteNewGameMode)
+        {
+            if (data != null)
+            {
+                CreateButton(card.transform, vi ? "XÓA & CHƠI MỚI" : "DELETE & START", 220f, 54f, btnDeleteColor, btnDeleteHover, () =>
+                {
+                    PlayClickSound();
+                    ShowDeleteConfirm(capturedSlot);
+                });
+            }
+            else
+            {
+                CreateButton(card.transform, vi ? "CHƠI MỚI" : "START HERE", 190f, 54f, btnLoadColor, btnLoadHover, () =>
+                {
+                    PlayClickSound();
+                    string sceneForNewGame = pendingNewGameScene;
+                    isOverwriteNewGameMode = false;
+                    pendingNewGameScene = "";
+                    onClosedCallback = null;
+                    if (panelRoot != null) panelRoot.SetActive(false);
+                    LevelManager.Instance.StartNewGameInSlot(capturedSlot, sceneForNewGame);
+                });
+            }
+        }
+        else if (data != null)
         {
             CreateButton(card.transform, vi ? "TẢI" : "LOAD", 150f, 54f, btnLoadColor, btnLoadHover, () =>
             {

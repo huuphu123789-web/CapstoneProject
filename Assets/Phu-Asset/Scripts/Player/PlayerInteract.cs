@@ -59,25 +59,15 @@ public class PlayerInteract : MonoBehaviour
             }
         }
 
-        // Nếu trong Scene mới chưa tạo sẵn Text gợi ý tương tác -> tự tạo một Canvas gọn nhẹ
+        // Nếu trong Scene mới chưa tạo sẵn Text gợi ý tương tác -> tự tạo một Canvas riêng (không bám vào Canvas tạm như WakeUpBlink / Loading / CCTV)
         if (hitText == null)
         {
-            Canvas targetCanvas = null;
-            Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude);
-            for (int i = 0; i < canvases.Length; i++)
-            {
-                if (canvases[i] != null && canvases[i].isRootCanvas &&
-                    canvases[i].renderMode == RenderMode.ScreenSpaceOverlay &&
-                    !canvases[i].name.ToLowerInvariant().Contains("pause"))
-                {
-                    targetCanvas = canvases[i];
-                    break;
-                }
-            }
+            GameObject canvasGO = GameObject.Find("InteractPromptCanvas");
+            Canvas targetCanvas = canvasGO != null ? canvasGO.GetComponent<Canvas>() : null;
 
             if (targetCanvas == null)
             {
-                GameObject canvasGO = new GameObject("InteractPromptCanvas");
+                canvasGO = new GameObject("InteractPromptCanvas");
                 targetCanvas = canvasGO.AddComponent<Canvas>();
                 targetCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 targetCanvas.sortingOrder = 50;
@@ -130,7 +120,14 @@ public class PlayerInteract : MonoBehaviour
             isLookingAtInteractable = false;
             return;
         }
+        if (CCTVInteract.IsViewingCCTV || !CCTVInteract.CanToggleThisFrame() || RefugeeTruckArrivalCutscene.IsPlayingCutscene)
+        {
+            if (hitText != null) hitText.gameObject.SetActive(false);
+            isLookingAtInteractable = false;
+            return;
+        }
 
+        if (hitText == null) EnsureHitTextUI();
         PlayerInteraction();
     }
 
