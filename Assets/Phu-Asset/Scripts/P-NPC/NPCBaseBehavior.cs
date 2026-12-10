@@ -50,7 +50,36 @@ public abstract class NPCBaseBehavior : MonoBehaviour
         if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
 
         Configure3DAudioSource();
+        EnsureDefaultFootstepSounds();
         lastStepCheckPos = transform.position;
+    }
+
+    private void EnsureDefaultFootstepSounds()
+    {
+        if (footstepSounds != null && footstepSounds.Length > 0)
+        {
+            bool hasAny = false;
+            for (int i = 0; i < footstepSounds.Length; i++)
+            {
+                if (footstepSounds[i] != null) { hasAny = true; break; }
+            }
+            if (hasAny) return;
+        }
+
+#if UNITY_EDITOR
+        AudioClip[] defaults = new AudioClip[4];
+        int loaded = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            defaults[i] = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                $"Assets/Phu-Asset/Audio/Small Sound Kit/Footsteps/S_Concrete_Mono_{i + 1}.wav");
+            if (defaults[i] != null) loaded++;
+        }
+        if (loaded > 0)
+        {
+            footstepSounds = defaults;
+        }
+#endif
     }
 
     private void Configure3DAudioSource()

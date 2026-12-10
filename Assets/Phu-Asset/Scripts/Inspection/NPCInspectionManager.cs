@@ -15,6 +15,71 @@ public class NPCInspectionProfile
     public Texture2D cccdTexture;
     public Texture2D surrenderConfirmTexture;
 
+    [Header("=== CHỈ SỐ SINH TRẮC HỌC (BIOMETRICS) ===")]
+    [Tooltip("Tự động sinh chỉ số Nhiệt độ / Phóng xạ / Nhịp tim theo Normal hay Mutant (bỏ tick nếu muốn tự nhập tay)")]
+    public bool autoGenerateBiometrics = true;
+    [Tooltip("Nhiệt độ cơ thể (°C) — Người bình thường: 36.3 - 37.2°C")]
+    public float bodyTemperature = 36.7f;
+    [Tooltip("Độ phóng xạ (mSv) — Người bình thường: 0.05 - 0.35 mSv")]
+    public float radiationLevel = 0.15f;
+    [Tooltip("Nhịp tim (BPM) — Người bình thường: 62 - 92 BPM")]
+    public float heartRateBpm = 75f;
+
+    public void EnsureBiometricsGenerated()
+    {
+        if (!autoGenerateBiometrics) return;
+
+        if (!isMutant)
+        {
+            // Người bình thường: cả 3 chỉ số luôn nằm trong ngưỡng an toàn
+            bodyTemperature = Mathf.Round(UnityEngine.Random.Range(36.3f, 37.2f) * 10f) / 10f;
+            radiationLevel = Mathf.Round(UnityEngine.Random.Range(0.05f, 0.35f) * 100f) / 100f;
+            heartRateBpm = Mathf.Round(UnityEngine.Random.Range(64f, 90f));
+        }
+        else
+        {
+            // Đột biến: luôn có ít nhất 2/3 chỉ số bất thường rõ rệt (lạnh như xác chết hoặc sốt cực cao, phóng xạ cao, tim ngừng đập hoặc đập điên cuồng)
+            bool abnormalTemp = UnityEngine.Random.value > 0.25f;
+            bool abnormalRad = UnityEngine.Random.value > 0.25f;
+            bool abnormalHeart = UnityEngine.Random.value > 0.25f;
+            int count = (abnormalTemp ? 1 : 0) + (abnormalRad ? 1 : 0) + (abnormalHeart ? 1 : 0);
+            if (count < 2)
+            {
+                abnormalTemp = true;
+                abnormalRad = true;
+            }
+
+            if (abnormalTemp)
+            {
+                bool coldDead = UnityEngine.Random.value > 0.5f;
+                bodyTemperature = Mathf.Round((coldDead ? UnityEngine.Random.Range(28.5f, 33.4f) : UnityEngine.Random.Range(40.6f, 44.2f)) * 10f) / 10f;
+            }
+            else
+            {
+                bodyTemperature = Mathf.Round(UnityEngine.Random.Range(36.4f, 37.3f) * 10f) / 10f;
+            }
+
+            if (abnormalRad)
+            {
+                radiationLevel = Mathf.Round(UnityEngine.Random.Range(2.8f, 9.4f) * 100f) / 100f;
+            }
+            else
+            {
+                radiationLevel = Mathf.Round(UnityEngine.Random.Range(0.10f, 0.40f) * 100f) / 100f;
+            }
+
+            if (abnormalHeart)
+            {
+                bool flatline = UnityEngine.Random.value > 0.5f;
+                heartRateBpm = Mathf.Round(flatline ? UnityEngine.Random.Range(0f, 24f) : UnityEngine.Random.Range(155f, 215f));
+            }
+            else
+            {
+                heartRateBpm = Mathf.Round(UnityEngine.Random.Range(68f, 95f));
+            }
+        }
+    }
+
     [Header("=== DEFENSE DIALOGUE ===")]
     [Tooltip("First line spoken upon arriving at the guard booth window")]
     [TextArea(2, 4)] public string dialogueOnArrive = "Hello officer! I'm a normal human! Please let me in!";
@@ -249,7 +314,9 @@ public class NPCInspectionManager : MonoBehaviour
 
     [Header("=== TRẠNG THÁI HIỆN TẠI ===")]
     public int currentNPCIndex = -1;
+    public int InspectedCountInCurrentNight { get; private set; } = 0;
     public bool isInspectionActive = false;
+    public bool isNightInspectionCompleted = false;
     public bool isCurrentNPCAtDesk = false;
 
     private GameObject currentNPCObject;
@@ -279,6 +346,7 @@ public class NPCInspectionManager : MonoBehaviour
             GenerateRandomNightQueue();
         }
         EnsureDefaultProfiles();
+        TrimQueueForContinueResume();
         ValidateOrFormatNPCNames();
         EnsureDeskAndButtons();
         EnsureDialogueUI();
@@ -291,7 +359,17 @@ public class NPCInspectionManager : MonoBehaviour
         bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
         bool hasNight1Phone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
 
-        if (waitForPhoneAndGunBeforeStart && hasNight1Phone)
+        // Nếu load lại từ Continue và trước đó đã xong đoạn mở đầu (nghe điện thoại + cutscene xe) -> vào thẳng ca trực kiểm tra NPC!
+        if (SaveSlotManager.IsContinueInspectionStarted())
+        {
+            Invoke(nameof(StartGateInspection), 1.5f);
+        }
+        else if (ReportSoldierInteractable.Instance != null && ReportSoldierInteractable.Instance.startInspectionAfterReport)
+        {
+            // Ở Night 2 / Night 3 có Report Soldier -> chờ Player gặp Report Soldier nhận báo cáo đêm qua rồi mới bắt đầu ca trực!
+            Debug.Log("[NPCInspectionManager] Đang chờ người chơi gặp Report Soldier để nhận báo cáo đêm qua...");
+        }
+        else if (waitForPhoneAndGunBeforeStart && hasNight1Phone)
         {
             StartCoroutine(WaitForNight1PrepAndStartRoutine());
         }
@@ -299,6 +377,31 @@ public class NPCInspectionManager : MonoBehaviour
         {
             Invoke(nameof(StartGateInspection), 1.0f);
         }
+    }
+
+    /// <summary>
+    /// Nếu load lại từ Continue giữa chừng một Night (ví dụ đã kiểm tra xong 5/12 NPC trước khi thoát/tắt máy),
+    /// tự động cắt bớt số NPC đã làm xong để người chơi chỉ cần kiểm tra đúng phần còn lại!
+    /// </summary>
+    private void TrimQueueForContinueResume()
+    {
+        InspectedCountInCurrentNight = 0;
+        if (!SaveSlotManager.IsLoadingFromContinue) return;
+
+        int alreadyDone = SaveSlotManager.GetContinueInspectedCountInNight();
+        InspectedCountInCurrentNight = alreadyDone;
+        if (alreadyDone <= 0 || npcQueue == null || npcQueue.Count == 0) return;
+
+        int toRemove = Mathf.Min(alreadyDone, npcQueue.Count);
+        npcQueue.RemoveRange(0, toRemove);
+        Debug.Log($"[NPCInspectionManager] Continue giữa Night: đã hoàn thành {alreadyDone} NPC trước đó -> chỉ còn {npcQueue.Count} NPC còn lại!");
+    }
+
+    private void RecordNPCDecisionCompleted()
+    {
+        InspectedCountInCurrentNight++;
+        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        SaveSlotManager.SaveCurrentGame();
     }
 
     private bool IsNight1SceneName()
@@ -1125,6 +1228,23 @@ public class NPCInspectionManager : MonoBehaviour
             GameObject uiGO = new GameObject("DocumentInspectionUI_Manager");
             uiGO.AddComponent<DocumentInspectionUI>();
         }
+
+        // 2. Tự động gắn ControlPanelBiometricsDisplay lên Secure Control Panel để chạy 3 đồng hồ Temperature / Radiation / HeartBeat
+        if (ControlPanelBiometricsDisplay.Instance == null)
+        {
+            Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name.ToLowerInvariant().Contains("secure control panel"))
+                {
+                    if (all[i].GetComponent<ControlPanelBiometricsDisplay>() == null)
+                    {
+                        all[i].gameObject.AddComponent<ControlPanelBiometricsDisplay>();
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1210,6 +1330,10 @@ public class NPCInspectionManager : MonoBehaviour
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
+        }
 
         if (currentNPCObject != null)
         {
@@ -1256,6 +1380,13 @@ public class NPCInspectionManager : MonoBehaviour
 
         currentNPCObject.name = currentProfile.npcName;
         currentNPCObject.tag = "NPC";
+
+        // Đảm bảo MỌI NPC (kể cả Normal & Cameracheck không gắn NPCBaseBehavior) đều có tiếng bước chân 3D khi di chuyển
+        if (currentNPCObject.GetComponentInChildren<NPCBaseBehavior>(true) == null &&
+            currentNPCObject.GetComponent<NPCFootstepAudio>() == null)
+        {
+            currentNPCObject.AddComponent<NPCFootstepAudio>();
+        }
 
         // Nếu có container "Model" con bên trong, đảm bảo localPosition chuẩn (0,0,0)
         Transform modelChild = currentNPCObject.transform.Find("Model");
@@ -1469,6 +1600,16 @@ public class NPCInspectionManager : MonoBehaviour
             InspectionDeskInteractable.instance.SetDocumentsAvailable(true);
         }
 
+        // Cập nhật 3 đồng hồ sinh trắc học (Temperature / Radiation / HeartBeat) trên Secure Control Panel
+        if (currentProfile != null)
+        {
+            currentProfile.EnsureBiometricsGenerated();
+            if (ControlPanelBiometricsDisplay.Instance != null)
+            {
+                ControlPanelBiometricsDisplay.Instance.ShowNPCBiometrics(currentProfile);
+            }
+        }
+
         // Kích hoạt các hành vi tương ứng của NPC (Người thường & Đột biến) thông qua script cha NPCBaseBehavior
         NPCBaseBehavior npcBehavior = currentNPCObject.GetComponentInChildren<NPCBaseBehavior>();
         if (npcBehavior != null)
@@ -1533,7 +1674,7 @@ public class NPCInspectionManager : MonoBehaviour
         if (refusingGlitch != null && refusingGlitch.IsRefusingToLeave) return;
 
         hasDecisionBeenMade = true;
-        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        RecordNPCDecisionCompleted();
 
         StopDefenseDialogueLoop();
         AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveApproveClip() : null;
@@ -1619,7 +1760,7 @@ public class NPCInspectionManager : MonoBehaviour
         }
 
         hasDecisionBeenMade = true;
-        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        RecordNPCDecisionCompleted();
 
         StopDefenseDialogueLoop();
         AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveDenyClip() : null;
@@ -1719,7 +1860,7 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
         hasDecisionBeenMade = true;
-        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        RecordNPCDecisionCompleted();
         GameOutcomeManager.Instance.RecordMutantBlocked();
 
         StopDefenseDialogueLoop();
@@ -1753,7 +1894,7 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
-        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        RecordNPCDecisionCompleted();
 
         NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
         if (glitch != null)
@@ -1787,6 +1928,10 @@ public class NPCInspectionManager : MonoBehaviour
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
+        }
 
         if (currentNPCObject != null)
         {
@@ -1806,7 +1951,7 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade) return;
         hasDecisionBeenMade = true;
-        NightNPCQueueGenerator.MarkNPCInspected(currentProfile);
+        RecordNPCDecisionCompleted();
         GameOutcomeManager.Instance.RecordMutantBlocked();
         isCurrentNPCAtDesk = false;
 
@@ -1826,6 +1971,10 @@ public class NPCInspectionManager : MonoBehaviour
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
         }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
+        }
 
         Debug.Log("💥 [NPCInspectionManager] NPC Boomer đã nổ tung -> Tự động tính là Deny, tắt thoại và chuyển sang NPC tiếp theo!");
 
@@ -1843,6 +1992,10 @@ public class NPCInspectionManager : MonoBehaviour
         if (InspectionDeskInteractable.instance != null)
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+        }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
         }
 
         if (currentNPCObject != null)
@@ -1947,16 +2100,63 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Phím tắt [N]: Kết thúc nhanh ca trực kiểm tra NPC của Night hiện tại (dọn NPC hiện tại, lưu báo cáo, mở giường để đi ngủ).
+    /// </summary>
+    public void ForceCompleteCurrentNightForSleep()
+    {
+        StopAllCoroutines();
+        StopDefenseDialogueLoop();
+        isInspectionActive = false;
+        isNightInspectionCompleted = true;
+        isCurrentNPCAtDesk = false;
+        hasDecisionBeenMade = true;
+
+        if (currentNPCObject != null)
+        {
+            Destroy(currentNPCObject);
+            currentNPCObject = null;
+        }
+
+        if (InspectionDeskInteractable.instance != null)
+        {
+            InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+        }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
+        }
+
+        if (TaskManager.instance != null)
+        {
+            TaskManager.instance.CompleteGateInspection();
+        }
+
+        GameOutcomeManager.Instance.ArchiveCurrentNightForMorningReport();
+
+        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+        ShowDialogue(
+            isVi ? "Sĩ Quan" : "Officer",
+            isVi ? "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
+                 : "Shift's over for tonight... Time to head back to bed and get some sleep.",
+            4.5f, null);
+    }
+
+    /// <summary>
     /// Khi đã hoàn thành kiểm tra toàn bộ danh sách NPC
     /// </summary>
     public void CompleteInspectionTask()
     {
         isInspectionActive = false;
+        isNightInspectionCompleted = true;
         Debug.Log("[NPCInspectionManager] ĐÃ HOÀN THÀNH TOÀN BỘ KIỂM TRA CỔNG GÁC!");
 
         if (InspectionDeskInteractable.instance != null)
         {
             InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+        }
+        if (ControlPanelBiometricsDisplay.Instance != null)
+        {
+            ControlPanelBiometricsDisplay.Instance.ClearReadings();
         }
 
         if (currentNPCObject != null)

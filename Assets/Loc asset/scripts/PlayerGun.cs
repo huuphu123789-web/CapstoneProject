@@ -110,7 +110,7 @@ public class PlayerGun : MonoBehaviour
         set
         {
             hasGun = value;
-            if (value) _hasBeenExplicitlyDrawn = true;
+            _hasBeenExplicitlyDrawn = value;
         }
     }
 
@@ -589,10 +589,7 @@ public class PlayerGun : MonoBehaviour
             togglePressed = true;
         }
         // 3. Phím G (Nếu đã sở hữu súng thì nhấn G sẽ cất / rút súng)
-        else if (Input.GetKeyDown(KeyCode.G))
-        {
-            togglePressed = true;
-        }
+        // Phím G đã dành riêng cho phím tắt Good Ending (dùng phím 1, H hoặc lăn chuột để rút/cất súng)
         // 4. Lăn chuột giữa (Mouse ScrollWheel)
         else if (Mathf.Abs(Input.GetAxis("Mouse ScrollWheel")) > 0.05f || Input.mouseScrollDelta.y != 0f)
         {
@@ -607,7 +604,7 @@ public class PlayerGun : MonoBehaviour
                 if (kb != null)
                 {
                     if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ||
-                        kb.hKey.wasPressedThisFrame || kb.gKey.wasPressedThisFrame)
+                        kb.hKey.wasPressedThisFrame)
                     {
                         togglePressed = true;
                     }

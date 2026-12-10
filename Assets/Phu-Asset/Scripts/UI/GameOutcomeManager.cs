@@ -6,6 +6,9 @@ using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Video;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 /// <summary>
 /// Quản lý điểm Đúng / Sai qua 3 Đêm, Bảng Báo Cáo Cuối Đêm (Shift Report),
@@ -74,12 +77,20 @@ public class GameOutcomeManager : MonoBehaviour
     public int TotalInnocentsKilled { get; private set; }
     public int TotalBreaches { get; private set; }
 
-    // Chỉ số riêng của Đêm hiện tại (hiển thị trên Shift Report)
+    // Chỉ số riêng của Đêm hiện tại
     public int NightHumansSaved { get; private set; }
     public int NightMutantsBlocked { get; private set; }
     public int NightHumansDenied { get; private set; }
     public int NightInnocentsKilled { get; private set; }
     public int NightBreaches { get; private set; }
+
+    // Bản lưu báo cáo của Đêm vừa kết thúc (để Report Soldier đưa vào sáng hôm sau khi Player ngủ dậy ở Night 2 / Night 3)
+    public string LastNightTitle { get; private set; }
+    public int LastNightHumansSaved { get; private set; }
+    public int LastNightMutantsBlocked { get; private set; }
+    public int LastNightHumansDenied { get; private set; }
+    public int LastNightInnocentsKilled { get; private set; }
+    public int LastNightBreaches { get; private set; }
 
     private const string PREF_SAVED = "Outcome_HumansSaved";
     private const string PREF_BLOCKED = "Outcome_MutantsBlocked";
@@ -87,8 +98,86 @@ public class GameOutcomeManager : MonoBehaviour
     private const string PREF_KILLED = "Outcome_InnocentsKilled";
     private const string PREF_BREACHES = "Outcome_Breaches";
 
+    private const string PREF_LAST_TITLE = "Outcome_LastNightTitle";
+    private const string PREF_LAST_SAVED = "Outcome_LastNightSaved";
+    private const string PREF_LAST_BLOCKED = "Outcome_LastNightBlocked";
+    private const string PREF_LAST_DENIED = "Outcome_LastNightDenied";
+    private const string PREF_LAST_KILLED = "Outcome_LastNightKilled";
+    private const string PREF_LAST_BREACHES = "Outcome_LastNightBreaches";
+
+    [Header("=== PHÍM TẮT TEST / DEMO (N / G / B) ===")]
+    [Tooltip("Bật/Tắt 3 phím tắt nhanh: N = Xong kiểm tra Night để đi ngủ | G = Good Ending | B = Bad Ending")]
+    public bool enableDemoHotkeys = true;
+
     private GameObject uiCanvasRoot;
     private bool isEndingPlaying = false;
+
+    private void Update()
+    {
+        if (!enableDemoHotkeys || isEndingPlaying) return;
+        if (KeybindManager.IsRebinding) return;
+
+        bool isPaused = (PauseMenuController.instance != null && PauseMenuController.instance.isPaused)
+                     || (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused);
+        if (isPaused) return;
+
+        string sceneLower = SceneManager.GetActiveScene().name.ToLowerInvariant();
+        if (string.IsNullOrEmpty(sceneLower) || sceneLower.Contains("menu") || sceneLower.Contains("loading")) return;
+
+        bool nPressed = false;
+        bool gPressed = false;
+        bool bPressed = false;
+
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.nKey.wasPressedThisFrame) nPressed = true;
+            if (kb.gKey.wasPressedThisFrame) gPressed = true;
+            if (kb.bKey.wasPressedThisFrame) bPressed = true;
+        }
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!nPressed && Input.GetKeyDown(KeyCode.N)) nPressed = true;
+        if (!gPressed && Input.GetKeyDown(KeyCode.G)) gPressed = true;
+        if (!bPressed && Input.GetKeyDown(KeyCode.B)) bPressed = true;
+#endif
+
+        if (nPressed)
+        {
+            CompleteCurrentNightForBed();
+        }
+        else if (gPressed)
+        {
+            Debug.Log("[GameOutcomeManager] Phím tắt [G] -> Kích hoạt GOOD ENDING!");
+            StartCoroutine(PlayEndingSequenceRoutine(true, ""));
+        }
+        else if (bPressed)
+        {
+            Debug.Log("[GameOutcomeManager] Phím tắt [B] -> Kích hoạt BAD ENDING!");
+            StartCoroutine(PlayEndingSequenceRoutine(false, "breach_overrun"));
+        }
+    }
+
+    /// <summary>
+    /// Phím tắt [N]: Hoàn thành nhanh lượt kiểm tra của Night hiện tại để người chơi quay về giường đi ngủ!
+    /// </summary>
+    public void CompleteCurrentNightForBed()
+    {
+        Debug.Log("[GameOutcomeManager] Phím tắt [N] -> Hoàn thành kiểm tra Night hiện tại, mở khóa giường đi ngủ!");
+
+        if (CCTVInteract.IsViewingCCTV) CCTVInteract.CloseActiveCCTV();
+
+        if (NPCInspectionManager.instance != null)
+        {
+            NPCInspectionManager.instance.ForceCompleteCurrentNightForSleep();
+        }
+        else
+        {
+            ArchiveCurrentNightForMorningReport();
+            if (TaskManager.instance != null) TaskManager.instance.CompleteGateInspection();
+        }
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoCreateOnPlay()
@@ -119,12 +208,32 @@ public class GameOutcomeManager : MonoBehaviour
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        // Reset thống kê riêng của đêm mới
-        NightHumansSaved = 0;
-        NightMutantsBlocked = 0;
-        NightHumansDenied = 0;
-        NightInnocentsKilled = 0;
-        NightBreaches = 0;
+        // Nếu load lại từ Continue -> khôi phục đúng điểm số của riêng Save Slot đó (kể cả số liệu đêm đang chơi dở!)
+        if (SaveSlotManager.IsLoadingFromContinue && SaveSlotManager.ActiveLoadedData != null)
+        {
+            SaveSlotData d = SaveSlotManager.ActiveLoadedData;
+            TotalHumansSaved = d.totalHumansSaved;
+            TotalMutantsBlocked = d.totalMutantsBlocked;
+            TotalHumansDenied = d.totalHumansDenied;
+            TotalInnocentsKilled = d.totalInnocentsKilled;
+            TotalBreaches = d.totalBreaches;
+            NightHumansSaved = d.nightHumansSaved;
+            NightMutantsBlocked = d.nightMutantsBlocked;
+            NightHumansDenied = d.nightHumansDenied;
+            NightInnocentsKilled = d.nightInnocentsKilled;
+            NightBreaches = d.nightBreaches;
+            SaveTotals();
+        }
+        else
+        {
+            // Sang Night mới -> reset thống kê riêng của đêm mới
+            NightHumansSaved = 0;
+            NightMutantsBlocked = 0;
+            NightHumansDenied = 0;
+            NightInnocentsKilled = 0;
+            NightBreaches = 0;
+        }
+
         isEndingPlaying = false;
 
         if (uiCanvasRoot != null)
@@ -244,6 +353,34 @@ public class GameOutcomeManager : MonoBehaviour
         TotalHumansDenied = PlayerPrefs.GetInt(PREF_DENIED, 0);
         TotalInnocentsKilled = PlayerPrefs.GetInt(PREF_KILLED, 0);
         TotalBreaches = PlayerPrefs.GetInt(PREF_BREACHES, 0);
+
+        LastNightTitle = PlayerPrefs.GetString(PREF_LAST_TITLE, "NIGHT 1");
+        LastNightHumansSaved = PlayerPrefs.GetInt(PREF_LAST_SAVED, 0);
+        LastNightMutantsBlocked = PlayerPrefs.GetInt(PREF_LAST_BLOCKED, 0);
+        LastNightHumansDenied = PlayerPrefs.GetInt(PREF_LAST_DENIED, 0);
+        LastNightInnocentsKilled = PlayerPrefs.GetInt(PREF_LAST_KILLED, 0);
+        LastNightBreaches = PlayerPrefs.GetInt(PREF_LAST_BREACHES, 0);
+    }
+
+    /// <summary>
+    /// Lưu lại bản báo cáo của đêm vừa kết thúc để sáng hôm sau Report Soldier trao tận tay cho Player.
+    /// </summary>
+    public void ArchiveCurrentNightForMorningReport()
+    {
+        LastNightTitle = SceneManager.GetActiveScene().name.ToUpperInvariant();
+        LastNightHumansSaved = NightHumansSaved;
+        LastNightMutantsBlocked = NightMutantsBlocked;
+        LastNightHumansDenied = NightHumansDenied;
+        LastNightInnocentsKilled = NightInnocentsKilled;
+        LastNightBreaches = NightBreaches;
+
+        PlayerPrefs.SetString(PREF_LAST_TITLE, LastNightTitle);
+        PlayerPrefs.SetInt(PREF_LAST_SAVED, LastNightHumansSaved);
+        PlayerPrefs.SetInt(PREF_LAST_BLOCKED, LastNightMutantsBlocked);
+        PlayerPrefs.SetInt(PREF_LAST_DENIED, LastNightHumansDenied);
+        PlayerPrefs.SetInt(PREF_LAST_KILLED, LastNightInnocentsKilled);
+        PlayerPrefs.SetInt(PREF_LAST_BREACHES, LastNightBreaches);
+        PlayerPrefs.Save();
     }
 
     // ================= XỬ LÝ CUỐI ĐÊM (SHIFT REPORT / ENDING) =================
@@ -291,8 +428,76 @@ public class GameOutcomeManager : MonoBehaviour
         }
         else
         {
-            ShowShiftReportOverlay();
+            // Lưu lại báo cáo đêm nay để sáng hôm sau (khi Player ngủ dậy ở Night tiếp theo) Report Soldier sẽ đưa tận tay!
+            ArchiveCurrentNightForMorningReport();
+
+            // Nhắc Player quay về giường ngủ để sang đêm tiếp theo
+            if (NPCInspectionManager.instance != null)
+            {
+                bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+                NPCInspectionManager.instance.ShowDialogue(
+                    isVi ? "Sĩ Quan" : "Officer",
+                    isVi ? "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
+                         : "Shift's over for tonight... Time to head back to bed and get some sleep.",
+                    4.5f, null);
+            }
         }
+    }
+
+    /// <summary>
+    /// Được ReportSoldierInteractable gọi vào đầu Night 2 / Night 3 khi Player bấm [E] nhận báo cáo đêm hôm trước.
+    /// </summary>
+    public void ShowLastNightReportOverlay(Action onClosed = null)
+    {
+        LoadTotals();
+        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+        PausePlayerForOverlay(true);
+
+        GameObject panel = CreateFullScreenOverlay("MorningShiftReportCanvas", new Color(0.03f, 0.04f, 0.06f, 0.90f));
+        GameObject card = CreateCenterCard(panel.transform, 780f, 490f, new Color(0.07f, 0.08f, 0.11f, 0.98f));
+
+        string prevTitle = string.IsNullOrEmpty(LastNightTitle) ? "LAST NIGHT" : LastNightTitle;
+        AddText(card.transform, isVi ? $"BÁO CÁO ĐÊM QUA — {prevTitle}" : $"LAST NIGHT'S REPORT — {prevTitle}", 34f, FontStyles.Bold, new Color(0.95f, 0.85f, 0.45f), 50f);
+
+        string stats = isVi
+            ? $"Người thật đã cứu đêm qua:  <b>{LastNightHumansSaved}</b>   (Tổng: {TotalHumansSaved})\n" +
+              $"Đột biến đã chặn đêm qua:   <b>{LastNightMutantsBlocked}</b>   (Tổng: {TotalMutantsBlocked})\n" +
+              $"Đuổi nhầm người thường:     <b>{LastNightHumansDenied}</b>\n" +
+              $"Bắn nhầm người vô tội:      <b>{LastNightInnocentsKilled}</b>   (Tổng: {TotalInnocentsKilled})\n" +
+              $"Đột biến lọt vào căn cứ:    <b>{LastNightBreaches}</b>   (Tổng: {TotalBreaches})"
+            : $"Real Humans Saved Last Night:  <b>{LastNightHumansSaved}</b>   (Total: {TotalHumansSaved})\n" +
+              $"Anomalies Stopped Last Night:  <b>{LastNightMutantsBlocked}</b>   (Total: {TotalMutantsBlocked})\n" +
+              $"Citizens Wrongly Denied:       <b>{LastNightHumansDenied}</b>\n" +
+              $"Innocents Shot:                <b>{LastNightInnocentsKilled}</b>   (Total: {TotalInnocentsKilled})\n" +
+              $"Mutant Breaches:               <b>{LastNightBreaches}</b>   (Total: {TotalBreaches})";
+
+        AddText(card.transform, stats, 22f, FontStyles.Normal, new Color(0.92f, 0.94f, 0.97f), 195f, TextAlignmentOptions.Left);
+
+        string statusLine;
+        Color statusColor;
+        if (LastNightBreaches > 0 || LastNightInnocentsKilled > 0)
+        {
+            statusLine = isVi
+                ? "CẢNH BÁO: Đêm qua ghi nhận đột biến xâm nhập / thương vong trong khu trú ẩn!"
+                : "WARNING: Breaches or casualties were reported inside the shelter last night!";
+            statusColor = new Color(0.95f, 0.35f, 0.32f);
+        }
+        else
+        {
+            statusLine = isVi
+                ? "TÌNH TRẠNG KHU TRÚ ẨN: AN TOÀN — Mọi người sống sót đều bình an."
+                : "SHELTER STATUS: SECURE — All survivors made it through the night safely.";
+            statusColor = new Color(0.45f, 0.90f, 0.55f);
+        }
+        AddText(card.transform, statusLine, 20f, FontStyles.Bold, statusColor, 54f);
+
+        GameObject btnRow = CreateButtonRow(card.transform);
+        CreateActionButton(btnRow.transform, isVi ? "ĐÃ HIỂU — BẮT ĐẦU CA TRỰC" : "UNDERSTOOD — START SHIFT", 340f, 52f, new Color(0.18f, 0.48f, 0.30f), () =>
+        {
+            CloseOverlay();
+            PausePlayerForOverlay(false);
+            onClosed?.Invoke();
+        });
     }
 
     /// <summary>
@@ -356,7 +561,14 @@ public class GameOutcomeManager : MonoBehaviour
         AddText(card.transform, statusLine, 20f, FontStyles.Bold, statusColor, 54f);
 
         GameObject btnRow = CreateButtonRow(card.transform);
-        CreateActionButton(btnRow.transform, isVi ? "TIẾP TỤC" : "CONTINUE", 240f, 52f, new Color(0.18f, 0.48f, 0.30f), () =>
+        CreateActionButton(btnRow.transform, isVi ? "QUA ĐÊM TIẾP THEO" : "NEXT NIGHT", 250f, 52f, new Color(0.18f, 0.48f, 0.30f), () =>
+        {
+            CloseOverlay();
+            Time.timeScale = 1f;
+            if (PlayerHUDManager.instance != null) PlayerHUDManager.instance.isPaused = false;
+            LevelManager.Instance.LoadNextLevel();
+        });
+        CreateActionButton(btnRow.transform, isVi ? "ĐÓNG BẢNG" : "CLOSE", 180f, 52f, new Color(0.25f, 0.28f, 0.34f), () =>
         {
             CloseOverlay();
             PausePlayerForOverlay(false);

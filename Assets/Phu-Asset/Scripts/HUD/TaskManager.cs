@@ -125,29 +125,17 @@ public class TaskManager : MonoBehaviour
                      || (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused);
         if (isPaused) return;
 
-        // Phím tắt G (hoặc skipToGateInspectionKey / alternativeSkipKey / F1):
-        // Hoàn thành tất cả nhiệm vụ ban đầu (hoặc Toggle cất/rút súng nếu đã hoàn thành tất cả việc)
-        bool skipPressed = Input.GetKeyDown(KeyCode.G)
-                        || Input.GetKeyDown(skipToGateInspectionKey)
-                        || Input.GetKeyDown(alternativeSkipKey)
-                        || Input.GetKeyDown(KeyCode.F1);
+        // Phím tắt F1 (đã gỡ phím G để dành riêng cho phím tắt Good Ending):
+        bool skipPressed = Input.GetKeyDown(KeyCode.F1);
 
         if (!skipPressed)
         {
             try
             {
                 var kb = Keyboard.current;
-                if (kb != null)
+                if (kb != null && kb.f1Key.wasPressedThisFrame)
                 {
-                    if (kb.gKey.wasPressedThisFrame ||
-                        (skipToGateInspectionKey == KeyCode.G && kb.gKey.wasPressedThisFrame) ||
-                        (skipToGateInspectionKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
-                        (alternativeSkipKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
-                        (alternativeSkipKey == KeyCode.F1 && kb.f1Key.wasPressedThisFrame) ||
-                        kb.f1Key.wasPressedThisFrame)
-                    {
-                        skipPressed = true;
-                    }
+                    skipPressed = true;
                 }
             }
             catch { }
@@ -155,49 +143,20 @@ public class TaskManager : MonoBehaviour
 
         if (skipPressed)
         {
-            // Kiểm tra xem tất cả nhiệm vụ ban đầu đã xong chưa
-            bool allDone = (fencePointsChecked >= totalFencePoints && generatorsChecked >= totalGenerators && hasGun && hasFlashlight);
-            if (allDone)
-            {
-                // Nếu đã hoàn thành hết rồi thì bấm G sẽ cất/rút súng
-                PlayerGun gun = PlayerGun.GetPlayerGun();
-                if (gun != null)
-                {
-                    gun.ToggleGun();
-                }
-                else
-                {
-                    SkipToGateInspection(teleportToBoothOnSkip);
-                }
-            }
-            else
-            {
-                // Hoàn thành toàn bộ nhiệm vụ: trang bị súng/đèn, tuần tra hàng rào, máy phát điện, bật đèn rào, kích hoạt bốt gác
-                SkipToGateInspection(teleportToBoothOnSkip);
-            }
+            SkipToGateInspection(teleportToBoothOnSkip);
         }
 
-        // Phím tắt B (hoặc teleportToGateKey / alternativeTeleportKey / F2): Dịch chuyển ngay đến bốt gác kiểm tra NPC
-        bool tpPressed = Input.GetKeyDown(KeyCode.B)
-                      || Input.GetKeyDown(teleportToGateKey)
-                      || Input.GetKeyDown(alternativeTeleportKey)
-                      || Input.GetKeyDown(KeyCode.F2);
+        // Phím tắt F2 (đã gỡ phím B để dành riêng cho phím tắt Bad Ending):
+        bool tpPressed = Input.GetKeyDown(KeyCode.F2);
 
         if (!tpPressed)
         {
             try
             {
                 var kb = Keyboard.current;
-                if (kb != null)
+                if (kb != null && kb.f2Key.wasPressedThisFrame)
                 {
-                    if (kb.bKey.wasPressedThisFrame ||
-                        (teleportToGateKey == KeyCode.B && kb.bKey.wasPressedThisFrame) ||
-                        (teleportToGateKey == KeyCode.L && kb.lKey.wasPressedThisFrame) ||
-                        (alternativeTeleportKey == KeyCode.F2 && kb.f2Key.wasPressedThisFrame) ||
-                        kb.f2Key.wasPressedThisFrame)
-                    {
-                        tpPressed = true;
-                    }
+                    tpPressed = true;
                 }
             }
             catch { }

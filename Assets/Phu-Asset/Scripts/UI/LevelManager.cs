@@ -125,6 +125,12 @@ public class LevelManager : MonoBehaviour
                 sceneName = "Night-2",
                 displayTitle = "NIGHT 2 — DEEPER ANOMALY",
                 subtitle = "They are learning how to imitate us."
+            },
+            new LevelEntry
+            {
+                sceneName = "Night-3",
+                displayTitle = "NIGHT 3 — FINAL STAND",
+                subtitle = "Hold out until the fog clears. Rescue is almost here."
             }
         };
     }
@@ -205,6 +211,7 @@ public class LevelManager : MonoBehaviour
             : (levels.Count > 0 ? levels[0].sceneName : "Night-1 (new)");
         string target = ResolveLoadableSceneName(requested);
 
+        SaveSlotManager.ClearContinueState();
         NightNPCQueueGenerator.ResetInspectedHistory();
         GameOutcomeManager.ResetAllStatsForNewGame();
         SaveSlotManager.SaveSlot(slotIndex, target, GetLevelDisplayTitle(target), 0);

@@ -52,8 +52,8 @@ public class Night1CommanderPhone : Interactable
     public bool playPlayerAfterCallLine = true;
     public string playerSpeakerNameEN = "Officer";
     public string playerSpeakerNameVI = "Sĩ Quan";
-    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... better grab my gun before the shift starts.";
-    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... đi lấy súng trước khi bắt đầu ca trực thôi.";
+    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... I'd better head over to the armory and grab my gear before the shift starts.";
+    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... Mình nên qua kho vũ khí lấy trang bị trước khi ca trực bắt đầu.";
     public AudioClip playerAfterCallClip;
     public float playerLineDelayAfterHangup = 0.55f;
 
@@ -105,6 +105,16 @@ public class Night1CommanderPhone : Interactable
     {
         if (onlyInNight1 && !IsNight1Scene())
         {
+            hasCompletedCall = true;
+            promptMessage = "";
+            return;
+        }
+
+        // Nếu load lại từ Continue và người chơi đã nghe điện thoại trước đó -> bỏ qua, KHÔNG đổ chuông lại!
+        if (SaveSlotManager.IsContinuePhoneDone())
+        {
+            hasCompletedCall = true;
+            isRinging = false;
             promptMessage = "";
             return;
         }
@@ -289,6 +299,7 @@ public class Night1CommanderPhone : Interactable
         isCallInProgress = false;
         hasCompletedCall = true;
         promptMessage = allowReplayAfterFinished ? "Answer Phone" : "";
+        SaveSlotManager.SaveCurrentGame();
     }
 
     private void EnsureDefaultLines()

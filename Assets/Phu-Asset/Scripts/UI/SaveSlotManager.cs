@@ -14,6 +14,34 @@ public class SaveSlotData
     public string displayTitle;
     public string savedAt;
     public int npcIndex;
+
+    // Trạng thái tiến độ chi tiết trong Night để khi Continue KHÔNG phải nghe lại điện thoại, nhặt lại đồ hay chạy lại cutscene xe!
+    public bool phoneCallDone;
+    public bool hasGun;
+    public bool hasFlashlight;
+    public int ammoCount;
+    public bool truckCutsceneDone;
+    public bool inspectionStarted;
+
+    // Tiến độ chi tiết để khôi phục đúng vị trí & số NPC còn lại khi thoát hoặc tắt máy đột ngột
+    public int inspectedCountInNight;
+    public bool hasPlayerPose;
+    public float playerPosX;
+    public float playerPosY;
+    public float playerPosZ;
+    public float playerYaw;
+
+    // Lưu chỉ số Good/Bad Ending riêng theo từng Save Slot
+    public int totalHumansSaved;
+    public int totalMutantsBlocked;
+    public int totalHumansDenied;
+    public int totalInnocentsKilled;
+    public int totalBreaches;
+    public int nightHumansSaved;
+    public int nightMutantsBlocked;
+    public int nightHumansDenied;
+    public int nightInnocentsKilled;
+    public int nightBreaches;
 }
 
 /// <summary>
@@ -24,6 +52,51 @@ public static class SaveSlotManager
 {
     public const int MAX_SLOTS = 3;
     public static int ActiveSlotIndex = 1;
+
+    /// <summary>True khi màn chơi hiện tại được load từ nút Continue/Load Save Slot (chứ không phải New Game).</summary>
+    public static bool IsLoadingFromContinue { get; private set; } = false;
+    public static SaveSlotData ActiveLoadedData { get; private set; }
+
+    public static void PrepareContinueFromSlot(int slotIndex)
+    {
+        ActiveSlotIndex = Mathf.Clamp(slotIndex, 1, MAX_SLOTS);
+        ActiveLoadedData = LoadSlotData(ActiveSlotIndex);
+        IsLoadingFromContinue = ActiveLoadedData != null;
+
+        if (IsLoadingFromContinue)
+        {
+            PlayerGun.storedAmmo = Mathf.Clamp(ActiveLoadedData.ammoCount, 0, 6);
+        }
+    }
+
+    public static void ClearContinueState()
+    {
+        IsLoadingFromContinue = false;
+        ActiveLoadedData = null;
+        PlayerGun.storedAmmo = 0;
+    }
+
+    public static bool IsContinuePhoneDone() => IsLoadingFromContinue && ActiveLoadedData != null && ActiveLoadedData.phoneCallDone;
+    public static bool IsContinueHasGun() => IsLoadingFromContinue && ActiveLoadedData != null && ActiveLoadedData.hasGun;
+    public static bool IsContinueHasFlashlight() => IsLoadingFromContinue && ActiveLoadedData != null && ActiveLoadedData.hasFlashlight;
+    public static int GetContinueAmmoCount() => (IsLoadingFromContinue && ActiveLoadedData != null) ? ActiveLoadedData.ammoCount : 0;
+    public static bool IsContinueTruckDone() => IsLoadingFromContinue && ActiveLoadedData != null && ActiveLoadedData.truckCutsceneDone;
+    public static int GetContinueInspectedCountInNight() => (IsLoadingFromContinue && ActiveLoadedData != null) ? Mathf.Max(0, ActiveLoadedData.inspectedCountInNight) : 0;
+
+    public static bool TryGetContinuePlayerPose(out Vector3 pos, out float yaw)
+    {
+        if (IsLoadingFromContinue && ActiveLoadedData != null && ActiveLoadedData.hasPlayerPose)
+        {
+            pos = new Vector3(ActiveLoadedData.playerPosX, ActiveLoadedData.playerPosY, ActiveLoadedData.playerPosZ);
+            yaw = ActiveLoadedData.playerYaw;
+            return true;
+        }
+        pos = Vector3.zero;
+        yaw = 0f;
+        return false;
+    }
+
+    public static bool IsContinueInspectionStarted() => IsLoadingFromContinue && ActiveLoadedData != null && (ActiveLoadedData.inspectionStarted || ActiveLoadedData.truckCutsceneDone);
 
     private static string SaveFolderPath => Path.Combine(Application.persistentDataPath, "Saves");
 
@@ -54,7 +127,10 @@ public static class SaveSlotManager
         }
     }
 
-    public static void SaveSlot(int slotIndex, string sceneName, string displayTitle = "", int npcIndex = 0)
+    public static void SaveSlot(int slotIndex, string sceneName, string displayTitle = "", int npcIndex = 0,
+        bool phoneCallDone = false, bool hasGun = false, bool hasFlashlight = false, int ammoCount = 0,
+        bool truckCutsceneDone = false, bool inspectionStarted = false,
+        int inspectedCountInNight = 0, bool hasPlayerPose = false, Vector3 playerPos = default, float playerYaw = 0f)
     {
         slotIndex = Mathf.Clamp(slotIndex, 1, MAX_SLOTS);
         ActiveSlotIndex = slotIndex;
@@ -70,21 +146,98 @@ public static class SaveSlotManager
             sceneName = sceneName,
             displayTitle = string.IsNullOrEmpty(displayTitle) ? sceneName : displayTitle,
             savedAt = DateTime.Now.ToString("dd/MM/yyyy  HH:mm"),
-            npcIndex = npcIndex
+            npcIndex = npcIndex,
+            phoneCallDone = phoneCallDone,
+            hasGun = hasGun,
+            hasFlashlight = hasFlashlight,
+            ammoCount = ammoCount,
+            truckCutsceneDone = truckCutsceneDone,
+            inspectionStarted = inspectionStarted,
+            inspectedCountInNight = inspectedCountInNight,
+            hasPlayerPose = hasPlayerPose,
+            playerPosX = playerPos.x,
+            playerPosY = playerPos.y,
+            playerPosZ = playerPos.z,
+            playerYaw = playerYaw
         };
 
-        File.WriteAllText(GetSlotFilePath(slotIndex), JsonUtility.ToJson(data, true));
-        Debug.Log($"[SaveSlotManager] Đã lưu Slot {slotIndex}: {data.displayTitle} ({data.sceneName})");
+        if (GameOutcomeManager.Instance != null)
+        {
+            data.totalHumansSaved = GameOutcomeManager.Instance.TotalHumansSaved;
+            data.totalMutantsBlocked = GameOutcomeManager.Instance.TotalMutantsBlocked;
+            data.totalHumansDenied = GameOutcomeManager.Instance.TotalHumansDenied;
+            data.totalInnocentsKilled = GameOutcomeManager.Instance.TotalInnocentsKilled;
+            data.totalBreaches = GameOutcomeManager.Instance.TotalBreaches;
+            data.nightHumansSaved = GameOutcomeManager.Instance.NightHumansSaved;
+            data.nightMutantsBlocked = GameOutcomeManager.Instance.NightMutantsBlocked;
+            data.nightHumansDenied = GameOutcomeManager.Instance.NightHumansDenied;
+            data.nightInnocentsKilled = GameOutcomeManager.Instance.NightInnocentsKilled;
+            data.nightBreaches = GameOutcomeManager.Instance.NightBreaches;
+        }
+
+        // Ghi an toàn qua file tạm (.tmp) rồi đổi tên để tránh hỏng file JSON nếu tắt máy / cúp điện đột ngột!
+        string targetPath = GetSlotFilePath(slotIndex);
+        string tmpPath = targetPath + ".tmp";
+        string json = JsonUtility.ToJson(data, true);
+        File.WriteAllText(tmpPath, json);
+        if (File.Exists(targetPath)) File.Delete(targetPath);
+        File.Move(tmpPath, targetPath);
+
+        if (IsLoadingFromContinue && ActiveSlotIndex == slotIndex)
+        {
+            ActiveLoadedData = data;
+        }
     }
 
     public static void SaveCurrentGame()
     {
         string currentScene = SceneManager.GetActiveScene().name;
-        if (currentScene.ToLowerInvariant().Contains("menu")) return;
+        if (string.IsNullOrEmpty(currentScene) || currentScene.ToLowerInvariant().Contains("menu")) return;
 
         int npcIdx = NPCInspectionManager.instance != null ? Mathf.Max(0, NPCInspectionManager.instance.currentNPCIndex) : 0;
+        int inspectedInNight = NPCInspectionManager.instance != null ? NPCInspectionManager.instance.InspectedCountInCurrentNight : GetContinueInspectedCountInNight();
         string title = LevelManager.Instance != null ? LevelManager.Instance.GetLevelDisplayTitle(currentScene) : currentScene;
-        SaveSlot(ActiveSlotIndex, currentScene, title, npcIdx);
+
+        bool phoneDone = (Night1CommanderPhone.Instance != null && Night1CommanderPhone.Instance.HasCompletedCall)
+                      || IsContinuePhoneDone();
+
+        bool hasGun = EquipmentPickup.HasPickedUpGun
+                   || (TaskManager.instance != null && TaskManager.instance.hasGun)
+                   || IsContinueHasGun();
+        int ammo = PlayerGun.storedAmmo;
+
+        PlayerGun[] allGuns = UnityEngine.Object.FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
+        {
+            if (allGuns[i] == null) continue;
+            if (allGuns[i].HasGun) hasGun = true;
+            if (allGuns[i].CurrentAmmo > ammo) ammo = allGuns[i].CurrentAmmo;
+        }
+
+        bool hasFlash = EquipmentPickup.HasPickedUpFlashlight
+                     || (TaskManager.instance != null && TaskManager.instance.hasFlashlight)
+                     || IsContinueHasFlashlight();
+
+        bool truckDone = RefugeeTruckArrivalCutscene.HasCompletedCutscene || IsContinueTruckDone();
+        bool inspecting = (NPCInspectionManager.instance != null && NPCInspectionManager.instance.isInspectionActive)
+                       || truckDone
+                       || IsContinueInspectionStarted();
+
+        // Lưu vị trí & hướng nhìn thực tế của Player (PlayerController nằm trên PlayerModel di chuyển thật!)
+        bool hasPose = false;
+        Vector3 playerPos = Vector3.zero;
+        float playerYaw = 0f;
+        PlayerController pc = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+        if (pc != null)
+        {
+            hasPose = true;
+            playerPos = pc.transform.position;
+            playerYaw = Camera.main != null ? Camera.main.transform.eulerAngles.y : pc.transform.eulerAngles.y;
+        }
+
+        SaveSlot(ActiveSlotIndex, currentScene, title, npcIdx,
+            phoneDone, hasGun, hasFlash, ammo, truckDone, inspecting,
+            inspectedInNight, hasPose, playerPos, playerYaw);
     }
 
     public static void DeleteSlot(int slotIndex)
@@ -571,7 +724,7 @@ public class SaveSlotSelectionUI : MonoBehaviour
             CreateButton(card.transform, vi ? "TẢI" : "LOAD", 150f, 54f, btnLoadColor, btnLoadHover, () =>
             {
                 PlayClickSound();
-                SaveSlotManager.ActiveSlotIndex = capturedSlot;
+                SaveSlotManager.PrepareContinueFromSlot(capturedSlot);
                 Close();
                 LevelManager.Instance.LoadLevel(data.sceneName);
             });
@@ -649,5 +802,109 @@ public class SaveSlotSelectionUI : MonoBehaviour
     {
         if (AudioManager.instance != null && AudioManager.instance.buttonclickSFX != null)
             AudioManager.instance.PlaySFX(AudioManager.instance.buttonclickSFX);
+    }
+}
+
+/// <summary>
+/// Dịch vụ Auto-Save chống mất tiến độ khi thoát game / tắt máy đột ngột:
+/// - Tự động lưu ngầm mỗi 10 giây trong lúc chơi (ghi an toàn qua file .tmp chống hỏng file).
+/// - Tự động lưu ngay lập tức khi đóng cửa sổ / Alt+F4 / mất focus (OnApplicationQuit, OnApplicationPause, OnApplicationFocus).
+/// - Khi bấm Continue -> tự động dịch chuyển Player về đúng vị trí & hướng nhìn lúc thoát!
+/// </summary>
+public class AutoSaveService : MonoBehaviour
+{
+    private static AutoSaveService instance;
+    private float autoSaveTimer = 0f;
+    private const float AUTO_SAVE_INTERVAL = 10f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureCreated()
+    {
+        if (instance != null) return;
+        GameObject go = new GameObject("AutoSaveService");
+        instance = go.AddComponent<AutoSaveService>();
+        DontDestroyOnLoad(go);
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        autoSaveTimer = 0f;
+        string lower = scene.name.ToLowerInvariant();
+        if (lower.Contains("menu") || lower.Contains("loading")) return;
+
+        if (SaveSlotManager.TryGetContinuePlayerPose(out Vector3 pos, out float yaw))
+        {
+            StartCoroutine(RestorePlayerPoseDelayed(pos, yaw));
+        }
+    }
+
+    private System.Collections.IEnumerator RestorePlayerPoseDelayed(Vector3 targetPos, float targetYaw)
+    {
+        // Đợi 2 frame để PlayerSpawnManager hoàn tất spawn Player rồi mới đặt về đúng vị trí lúc thoát
+        yield return null;
+        yield return null;
+
+        PlayerController pc = FindAnyObjectByType<PlayerController>();
+        if (pc != null)
+        {
+            pc.TeleportTo(targetPos, Quaternion.Euler(0f, targetYaw, 0f));
+            Debug.Log($"[AutoSaveService] Đã đưa Player về đúng vị trí lưu trước đó: {targetPos}");
+        }
+    }
+
+    private void Update()
+    {
+        if (!CanAutoSaveNow()) return;
+
+        autoSaveTimer += Time.unscaledDeltaTime;
+        if (autoSaveTimer >= AUTO_SAVE_INTERVAL)
+        {
+            autoSaveTimer = 0f;
+            SaveSlotManager.SaveCurrentGame();
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (CanAutoSaveNow())
+        {
+            SaveSlotManager.SaveCurrentGame();
+        }
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && CanAutoSaveNow())
+        {
+            SaveSlotManager.SaveCurrentGame();
+        }
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus && CanAutoSaveNow())
+        {
+            SaveSlotManager.SaveCurrentGame();
+        }
+    }
+
+    private bool CanAutoSaveNow()
+    {
+        if (LevelManager.Instance != null && LevelManager.Instance.IsLoading) return false;
+        if (RefugeeTruckArrivalCutscene.IsPlayingCutscene) return false;
+
+        string s = SceneManager.GetActiveScene().name.ToLowerInvariant();
+        if (string.IsNullOrEmpty(s) || s.Contains("menu") || s.Contains("loading")) return false;
+        return true;
     }
 }

@@ -155,8 +155,9 @@ public class PlayerController : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        // Dừng mọi xử lý khi game đang Pause hoặc đang xem màn hình CCTV
-        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV)
+        // Dừng di chuyển khi game đang Pause, đang xem CCTV, hoặc đang nghe điện thoại Chỉ Huy
+        bool isListeningPhone = Night1CommanderPhone.Instance != null && Night1CommanderPhone.Instance.IsCallInProgress;
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV || isListeningPhone || ReportSoldierInteractable.IsInspectingClipboard)
         {
             isMoving = false;
             isSprinting = false;

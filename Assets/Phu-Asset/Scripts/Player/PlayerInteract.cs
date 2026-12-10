@@ -120,7 +120,7 @@ public class PlayerInteract : MonoBehaviour
             isLookingAtInteractable = false;
             return;
         }
-        if (CCTVInteract.IsViewingCCTV || !CCTVInteract.CanToggleThisFrame() || RefugeeTruckArrivalCutscene.IsPlayingCutscene)
+        if (CCTVInteract.IsViewingCCTV || !CCTVInteract.CanToggleThisFrame() || RefugeeTruckArrivalCutscene.IsPlayingCutscene || ReportSoldierInteractable.IsInspectingClipboard)
         {
             if (hitText != null) hitText.gameObject.SetActive(false);
             isLookingAtInteractable = false;

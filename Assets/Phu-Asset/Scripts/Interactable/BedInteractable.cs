@@ -30,8 +30,11 @@ public class BedInteractable : Interactable
     public float waitBeforeLoad = 1.5f;
 
     [Header("=== CHUYỂN LEVEL ===")]
-    [Tooltip("Tên Scene tiếp theo cần tải (VD: Night-2, Level2...)")]
-    public string nextSceneName = "Night-2";
+    [Tooltip("Tên Scene tiếp theo cần tải (để trống hoặc tự nhận: Night-1 -> Night-2 -> Night-3)")]
+    public string nextSceneName = "";
+
+    [Tooltip("Chỉ cho đi ngủ sau khi đã hoàn thành ca trực kiểm tra NPC (hoặc đã bấm phím tắt N)")]
+    public bool requireInspectionCompleted = true;
 
     [Header("=== ÂM THANH ===")]
     [Tooltip("Âm thanh khi lên giường ngủ (tiếng chăn gối / thở dài...)")]
@@ -54,6 +57,126 @@ public class BedInteractable : Interactable
     private Camera mainCam;
     private Transform playerTransform;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void RegisterSleepBedPointHook()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoadedEnsureSleepBedPoint;
+        SceneManager.sceneLoaded += OnSceneLoadedEnsureSleepBedPoint;
+        EnsureSleepBedPointSetup(SceneManager.GetActiveScene());
+    }
+
+    private static void OnSceneLoadedEnsureSleepBedPoint(Scene scene, LoadSceneMode mode)
+    {
+        EnsureSleepBedPointSetup(scene);
+        RestorePlayerControlsAfterSleep(scene);
+    }
+
+    /// <summary>
+    /// Khi chuyển sang Night 2 / Night 3 sau khi đi ngủ: bật lại toàn bộ điều khiển của Player DontDestroyOnLoad
+    /// (tránh bị giữ trạng thái tắt từ DisablePlayerInput() ở đêm trước khiến người chơi không di chuyển được!).
+    /// </summary>
+    private static void RestorePlayerControlsAfterSleep(Scene scene)
+    {
+        string lower = scene.name.ToLowerInvariant();
+        if (string.IsNullOrEmpty(lower) || lower.Contains("menu") || lower.Contains("loading")) return;
+
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        PlayerController[] pcs = FindObjectsByType<PlayerController>(FindObjectsInactive.Include);
+        for (int i = 0; i < pcs.Length; i++) if (pcs[i] != null) pcs[i].enabled = true;
+
+        PlayerBodyRotator[] rots = FindObjectsByType<PlayerBodyRotator>(FindObjectsInactive.Include);
+        for (int i = 0; i < rots.Length; i++) if (rots[i] != null) rots[i].enabled = true;
+
+        PlayerInteract[] interacts = FindObjectsByType<PlayerInteract>(FindObjectsInactive.Include);
+        for (int i = 0; i < interacts.Length; i++) if (interacts[i] != null) interacts[i].enabled = true;
+
+        FlashlightController[] flashes = FindObjectsByType<FlashlightController>(FindObjectsInactive.Include);
+        for (int i = 0; i < flashes.Length; i++) if (flashes[i] != null) flashes[i].enabled = true;
+
+        Unity.Cinemachine.CinemachineInputAxisController[] cmCtrls = FindObjectsByType<Unity.Cinemachine.CinemachineInputAxisController>(FindObjectsInactive.Include);
+        for (int i = 0; i < cmCtrls.Length; i++) if (cmCtrls[i] != null) cmCtrls[i].enabled = true;
+
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            MonoBehaviour brain = cam.GetComponent("CinemachineBrain") as MonoBehaviour;
+            if (brain != null) brain.enabled = true;
+        }
+    }
+
+    private static void ResetGearForNewNight()
+    {
+        // Reset sạch Súng, Đèn pin, Đạn để sang Night 2 & Night 3 người chơi phải đi lấy lại trang bị giống Night 1
+        PlayerGun.storedAmmo = 0;
+
+        if (TaskManager.instance != null)
+        {
+            TaskManager.instance.hasGun = false;
+            TaskManager.instance.hasFlashlight = false;
+        }
+
+        PlayerGun[] guns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < guns.Length; i++)
+        {
+            if (guns[i] == null) continue;
+            guns[i].SetAmmo(0);
+            guns[i].HasGun = false;
+            guns[i].HolsterGun();
+        }
+
+        FlashlightController[] flashes = FindObjectsByType<FlashlightController>(FindObjectsInactive.Include);
+        for (int i = 0; i < flashes.Length; i++)
+        {
+            if (flashes[i] == null) continue;
+            flashes[i].hasFlashlight = false;
+            Light l = flashes[i].GetComponentInChildren<Light>(true);
+            if (l != null) l.enabled = false;
+        }
+    }
+
+    /// <summary>
+    /// Tự động tìm điểm 'SleepBedPoint' trong 'SleepBed' -> đảm bảo có BoxCollider + BedInteractable để Player nhìn vào bấm [E] đi ngủ!
+    /// </summary>
+    private static void EnsureSleepBedPointSetup(Scene scene)
+    {
+        string lower = scene.name.ToLowerInvariant();
+        if (string.IsNullOrEmpty(lower) || lower.Contains("menu") || lower.Contains("loading")) return;
+
+        Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+        Transform sleepPoint = null;
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null && all[i].name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
+            {
+                sleepPoint = all[i];
+                break;
+            }
+        }
+
+        if (sleepPoint == null) return;
+
+        // Đảm bảo có Collider để PlayerInteract bắn raycast trúng
+        if (sleepPoint.GetComponent<Collider>() == null && sleepPoint.GetComponentInChildren<Collider>() == null)
+        {
+            BoxCollider box = sleepPoint.gameObject.AddComponent<BoxCollider>();
+            box.size = new Vector3(1.2f, 0.8f, 1.4f);
+            box.center = Vector3.zero;
+            box.isTrigger = false;
+        }
+
+        BedInteractable bed = sleepPoint.GetComponent<BedInteractable>();
+        if (bed == null)
+        {
+            bed = sleepPoint.gameObject.AddComponent<BedInteractable>();
+            bed.lieDownPoint = sleepPoint;
+            bed.promptMessage = "Go to sleep";
+            Debug.Log("[BedInteractable] Đã tự động gắn BedInteractable & BoxCollider lên 'SleepBedPoint'!");
+        }
+    }
+
     void Awake()
     {
         if (localAudioSource == null)
@@ -70,23 +193,39 @@ public class BedInteractable : Interactable
     {
         promptMessage = "Go to sleep";
 
-        // Tự động tìm hoặc tạo lieDownPoint nếu chưa gán
+        // Tự động tìm hoặc tạo lieDownPoint nếu chưa gán (ưu tiên chính SleepBedPoint nếu gắn trên nó!)
         if (lieDownPoint == null)
         {
-            Transform foundPoint = transform.Find("LieDownPoint");
-            if (foundPoint != null)
+            if (gameObject.name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
             {
-                lieDownPoint = foundPoint;
+                lieDownPoint = transform;
             }
             else
             {
-                GameObject autoPoint = new GameObject("LieDownPoint");
-                autoPoint.transform.SetParent(transform);
-                // Vị trí nằm trên đệm giường tầng dưới
-                autoPoint.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-                autoPoint.transform.localRotation = Quaternion.identity;
-                lieDownPoint = autoPoint.transform;
+                Transform foundPoint = transform.Find("SleepBedPoint") ?? transform.Find("LieDownPoint");
+                if (foundPoint != null)
+                {
+                    lieDownPoint = foundPoint;
+                }
+                else
+                {
+                    GameObject autoPoint = new GameObject("LieDownPoint");
+                    autoPoint.transform.SetParent(transform);
+                    autoPoint.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                    autoPoint.transform.localRotation = Quaternion.identity;
+                    lieDownPoint = autoPoint.transform;
+                }
             }
+        }
+
+        // Tự suy ra Scene đêm tiếp theo nếu để trống
+        if (string.IsNullOrEmpty(nextSceneName))
+        {
+            string cur = SceneManager.GetActiveScene().name.ToLowerInvariant();
+            if (cur.Contains("night-1") || cur.Contains("night 1") || cur.Contains("night1"))
+                nextSceneName = "Night-2";
+            else if (cur.Contains("night-2") || cur.Contains("night 2") || cur.Contains("night2"))
+                nextSceneName = "Night-3";
         }
 
         // Tự động đảm bảo các model súng & đèn pin trong Cellar có script EquipmentPickup
@@ -301,29 +440,45 @@ public class BedInteractable : Interactable
         }
     }
 
+    private bool CanSleepNow()
+    {
+        if (!requireInspectionCompleted) return true;
+
+        // Cho phép đi ngủ ngay khi đã kiểm tra xong toàn bộ NPC của đêm (hoặc đã bấm phím tắt N)
+        if (NPCInspectionManager.instance != null && NPCInspectionManager.instance.isNightInspectionCompleted)
+            return true;
+
+        if (TaskManager.instance != null && TaskManager.instance.AreAllTasksCompleted())
+            return true;
+
+        // Nếu trong scene không có cả NPCInspectionManager lẫn TaskManager -> cho ngủ tự do
+        if (NPCInspectionManager.instance == null && TaskManager.instance == null)
+            return true;
+
+        return false;
+    }
+
     void Update()
     {
         if (isSleeping) return;
 
-        // Cập nhật câu nhắc nhở tùy theo tiến độ nhiệm vụ
-        if (TaskManager.instance != null && !TaskManager.instance.AreAllTasksCompleted())
-        {
-            promptMessage = "Complete all tasks first!";
-        }
-        else
-        {
-            promptMessage = "Go to sleep";
-        }
+        promptMessage = CanSleepNow() ? "Go to sleep" : "Finish your shift first";
     }
 
     public override void Interact()
     {
         if (isSleeping) return;
 
-        // Kiểm tra xem đã hoàn thành tất cả nhiệm vụ chưa
-        if (TaskManager.instance != null && !TaskManager.instance.AreAllTasksCompleted())
+        if (!CanSleepNow())
         {
-            Debug.Log("[Bed] Chưa thể đi ngủ! Bạn cần hoàn thành các nhiệm vụ ngoài sân trước.");
+            if (NPCInspectionManager.instance != null)
+            {
+                bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+                NPCInspectionManager.instance.ShowDialogue(
+                    isVi ? "Sĩ Quan" : "Officer",
+                    isVi ? "Chưa đi ngủ được... Mình vẫn còn ca trực chưa xong." : "I can't sleep yet... I still have a shift to finish.",
+                    3.0f, null);
+            }
             return;
         }
 
@@ -450,24 +605,42 @@ public class BedInteractable : Interactable
 
         currentFadeAlpha = 1f;
 
-        // 9. Tắt đèn pin sau khi màn hình đã đen hoàn toàn
+        // 9. Tắt đèn pin & reset sạch trang bị (Súng / Đèn pin / Đạn) để sang Night 2 & Night 3 người chơi phải đi lấy lại như Night 1!
         TurnOffFlashlight();
-
-        // Nạp đầy đạn (7 viên) khi sang màn mới
-        PlayerGun playerGun = FindAnyObjectByType<PlayerGun>();
-        if (playerGun != null)
-        {
-            playerGun.ReplenishAmmo();
-        }
+        ResetGearForNewNight();
 
         // 10. Chờ trong bóng tối
         yield return new WaitForSeconds(waitBeforeLoad);
 
-        // 11. Chuyển sang Scene tiếp theo
-        Debug.Log($"[Bed] Tải Scene tiếp theo: {nextSceneName}");
-        if (!string.IsNullOrEmpty(nextSceneName))
+        // 11. Lưu báo cáo đêm vừa xong & chuyển sang Scene đêm tiếp theo qua LevelManager (có màn hình Loading + WakeUpBlink)
+        string targetScene = nextSceneName;
+        if (string.IsNullOrEmpty(targetScene))
         {
-            SceneManager.LoadScene(nextSceneName);
+            string cur = SceneManager.GetActiveScene().name.ToLowerInvariant();
+            if (cur.Contains("night-1") || cur.Contains("night 1") || cur.Contains("night1")) targetScene = "Night-2";
+            else if (cur.Contains("night-2") || cur.Contains("night 2") || cur.Contains("night2")) targetScene = "Night-3";
+        }
+
+        GameOutcomeManager.Instance.ArchiveCurrentNightForMorningReport();
+        SaveSlotManager.ClearContinueState();
+
+        Debug.Log($"[Bed] Tải Scene tiếp theo: {targetScene}");
+        if (!string.IsNullOrEmpty(targetScene))
+        {
+            // Lưu ngay ô Save Slot sang đêm mới (trang bị reset về chưa nhặt giống Night 1)
+            SaveSlotManager.SaveSlot(
+                SaveSlotManager.ActiveSlotIndex,
+                targetScene,
+                LevelManager.Instance.GetLevelDisplayTitle(targetScene),
+                0,
+                phoneCallDone: true,
+                hasGun: false,
+                hasFlashlight: false,
+                ammoCount: 0,
+                truckCutsceneDone: false,
+                inspectionStarted: false);
+
+            LevelManager.Instance.LoadLevel(targetScene);
         }
         else
         {

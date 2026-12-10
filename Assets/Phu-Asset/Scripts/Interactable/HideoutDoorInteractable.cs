@@ -114,6 +114,30 @@ public class HideoutDoorInteractable : Interactable
         if (closeSound == null && interactSound != null) closeSound = interactSound;
         if (interactSound == null && openSound != null) interactSound = openSound;
 
+#if UNITY_EDITOR
+        bool isWood = gameObject.name.ToLowerInvariant().Contains("wood");
+        if (openSound == null)
+        {
+            openSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                isWood
+                    ? "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_Wood_Door_Open_01.wav"
+                    : "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_MetalDoor_Open_01.wav");
+        }
+        if (closeSound == null)
+        {
+            closeSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                isWood
+                    ? "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_Wood_Door_Close_01.wav"
+                    : "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_MetalDoor_Close_01.wav");
+        }
+        if (lockedSound == null)
+        {
+            lockedSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                "Assets/Phu-Asset/Audio/Horror Sound FX/Entrances/Door_WontBudge_1.wav");
+        }
+        if (interactSound == null) interactSound = openSound;
+#endif
+
         SetupHinge();
         UpdatePromptMessage();
     }
