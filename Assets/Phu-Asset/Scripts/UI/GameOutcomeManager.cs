@@ -3,6 +3,7 @@ using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -55,7 +56,7 @@ public class GameOutcomeManager : MonoBehaviour
 
     [Header("=== THAY THẾ BẰNG CUTSCENE RIÊNG (TÙY CHỌN) ===")]
     [Tooltip("Cách 1 (Khuyên dùng): Điền tên Scene Cutscene Good Ending (nhớ thêm vào Build Settings). Để trống = dùng cutscene mặc định.")]
-    public string goodEndingSceneName = "";
+    public string goodEndingSceneName = "goodend";
 
     [Tooltip("Cách 1 (Khuyên dùng): Điền tên Scene Cutscene Bad Ending (nhớ thêm vào Build Settings). Để trống = dùng cutscene mặc định.")]
     public string badEndingSceneName = "";
@@ -199,6 +200,13 @@ public class GameOutcomeManager : MonoBehaviour
         LoadTotals();
         AutoLoadEndingAudio();
         SceneManager.sceneLoaded += OnSceneLoaded;
+
+        // Nếu người chơi mở trực tiếp scene goodend và bấm Play -> tự phát thoại Chỉ Huy luôn!
+        if (IsGoodEndingSceneName(SceneManager.GetActiveScene().name))
+        {
+            CleanupDontDestroyPlayerForCutscene();
+            StartCoroutine(PlayCommanderDialogueOverGoodEndSceneRoutine());
+        }
     }
 
     private void OnDestroy()
@@ -240,6 +248,181 @@ public class GameOutcomeManager : MonoBehaviour
         {
             Destroy(uiCanvasRoot);
             uiCanvasRoot = null;
+        }
+
+        // Tự động phát lời thoại Chỉ Huy + phụ đề điện ảnh ngay trên Scene Cutscene Good Ending ("goodend")
+        if (IsGoodEndingSceneName(scene.name))
+        {
+            CleanupDontDestroyPlayerForCutscene();
+            StartCoroutine(PlayCommanderDialogueOverGoodEndSceneRoutine());
+        }
+    }
+
+    private bool IsGoodEndingSceneName(string sceneName)
+    {
+        if (string.IsNullOrEmpty(sceneName)) return false;
+        string lower = sceneName.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(goodEndingSceneName) && lower == goodEndingSceneName.Trim().ToLowerInvariant())
+            return true;
+        return lower == "goodend" || lower == "goodending" || lower == "good ending";
+    }
+
+    private void CleanupDontDestroyPlayerForCutscene()
+    {
+        // Dọn Player & Camera DontDestroyOnLoad để không bị đè Camera / HUD / AudioListener lên cutscene 3D của scene goodend
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player != null && player.scene.name == "DontDestroyOnLoad")
+        {
+            Destroy(player);
+        }
+
+        CameraPersist[] camPersists = FindObjectsByType<CameraPersist>(FindObjectsInactive.Include);
+        for (int i = 0; i < camPersists.Length; i++)
+        {
+            if (camPersists[i] != null && camPersists[i].gameObject.scene.name == "DontDestroyOnLoad")
+            {
+                Destroy(camPersists[i].gameObject);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Phát giọng nói Chỉ Huy (Commander_GoodEnding.wav) + phụ đề điện ảnh phía dưới màn hình
+    /// ngay trên nền Cutscene 3D của Scene goodend, sau đó hiện bảng tổng kết Good Ending & nút Main Menu.
+    /// </summary>
+    private IEnumerator PlayCommanderDialogueOverGoodEndSceneRoutine()
+    {
+        if (isEndingPlaying) yield break;
+        isEndingPlaying = true;
+        Time.timeScale = 1f;
+        AutoLoadEndingAudio();
+
+        // Chờ 1.2 giây để cutscene 3D goodend bắt đầu chạy mượt (đồng thời giảm sẵn tiếng động cơ xe ngay từ giây đầu)
+        float introElapsed = 0f;
+        while (introElapsed < 1.2f)
+        {
+            introElapsed += Time.unscaledDeltaTime;
+            DuckSceneAudioSources(null, 0.15f);
+            yield return null;
+        }
+
+        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+
+        // Tạo thanh phụ đề trong suốt phía dưới màn hình (KHÔNG che hình ảnh 3D của cutscene goodend!)
+        GameObject overlay = CreateFullScreenOverlay("GoodEndSceneSubtitleCanvas", new Color(0f, 0f, 0f, 0f));
+        Image fullBg = overlay.GetComponent<Image>();
+        fullBg.raycastTarget = false;
+
+        GameObject barGO = new GameObject("SubtitleBar");
+        barGO.transform.SetParent(overlay.transform, false);
+        RectTransform barRT = barGO.AddComponent<RectTransform>();
+        barRT.anchorMin = new Vector2(0.08f, 0.05f);
+        barRT.anchorMax = new Vector2(0.92f, 0.21f);
+        barRT.offsetMin = Vector2.zero;
+        barRT.offsetMax = Vector2.zero;
+        Image barImg = barGO.AddComponent<Image>();
+        barImg.color = new Color(0f, 0f, 0f, 0.68f);
+        barImg.raycastTarget = false;
+
+        GameObject subGO = new GameObject("CommanderSubtitle");
+        subGO.transform.SetParent(barGO.transform, false);
+        RectTransform subRT = subGO.AddComponent<RectTransform>();
+        subRT.anchorMin = new Vector2(0.04f, 0.08f);
+        subRT.anchorMax = new Vector2(0.96f, 0.92f);
+        subRT.offsetMin = Vector2.zero;
+        subRT.offsetMax = Vector2.zero;
+
+        TextMeshProUGUI subTMP = subGO.AddComponent<TextMeshProUGUI>();
+        subTMP.fontSize = 26f;
+        subTMP.fontStyle = FontStyles.Italic;
+        subTMP.alignment = TextAlignmentOptions.Center;
+        subTMP.color = Color.white;
+        subTMP.textWrappingMode = TMPro.TextWrappingModes.Normal;
+        subTMP.text = isVi
+            ? "<b>[CHỈ HUY]</b>\n\"Sương đang tan rồi, sĩ quan. Đội giải cứu đã tiếp quản chốt và đón an toàn toàn bộ những người cậu cứu. Làm tốt lắm... Chào mừng về nhà.\""
+            : "<b>[COMMANDER]</b>\n\"The fog is lifting, officer. The rescue team has secured the post and every survivor you saved. Outstanding work... Welcome home.\"";
+
+        float voiceWait = 7.0f;
+        AudioSource commanderVoiceSource = GetComponent<AudioSource>();
+        if (commanderVoiceSource == null)
+        {
+            commanderVoiceSource = gameObject.AddComponent<AudioSource>();
+        }
+        commanderVoiceSource.playOnAwake = false;
+        commanderVoiceSource.spatialBlend = 0f;
+        commanderVoiceSource.priority = 0;
+        commanderVoiceSource.volume = 1.0f;
+
+        // Giảm nhỏ tiếng động cơ xe / âm thanh nền của Scene goodend xuống 12% trong suốt lúc Chỉ Huy nói
+        // (kể cả khi Timeline AudioTrack cố đẩy âm lượng lên lại) để giọng Chỉ Huy rõ ràng 100%
+        if (goodEndingVoiceClip != null)
+        {
+            commanderVoiceSource.PlayOneShot(goodEndingVoiceClip, 1.0f);
+            voiceWait = Mathf.Max(4.5f, goodEndingVoiceClip.length + 1.0f);
+        }
+
+        float speechElapsed = 0f;
+        while (speechElapsed < voiceWait)
+        {
+            speechElapsed += Time.unscaledDeltaTime;
+            DuckSceneAudioSources(commanderVoiceSource, 0.12f);
+            yield return null;
+        }
+
+        // Sau khi Chỉ Huy nói xong, giữ tiếng động cơ xe ở mức êm vừa phải (30%) để xem nốt cutscene
+        DuckSceneAudioSources(commanderVoiceSource, 0.30f);
+
+        // Ẩn thanh phụ đề sau khi Chỉ Huy nói xong để người chơi thưởng thức nốt cutscene
+        if (barGO != null) barGO.SetActive(false);
+
+        // Nếu trong scene goodend có PlayableDirector (Timeline) đang chạy -> chờ chạy đến hết duration (kể cả khi WrapMode = Hold) rồi mới hiện bảng báo cáo
+        PlayableDirector director = FindAnyObjectByType<PlayableDirector>();
+        if (director != null && director.duration > 0.1)
+        {
+            float safetyTimer = 0f;
+            while (director != null && director.state == PlayState.Playing && director.time < director.duration - 0.05 && safetyTimer < 60f)
+            {
+                safetyTimer += Time.unscaledDeltaTime;
+                DuckSceneAudioSources(commanderVoiceSource, 0.30f);
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(0.8f);
+        }
+        else
+        {
+            yield return new WaitForSecondsRealtime(2.0f);
+        }
+
+        // Fade mờ nhẹ nền và hiện bảng tổng kết GOOD ENDING + nút về Main Menu
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        fullBg.raycastTarget = true;
+
+        float fadeDur = 1.0f;
+        float t = 0f;
+        while (t < fadeDur)
+        {
+            t += Time.unscaledDeltaTime;
+            fullBg.color = new Color(0f, 0f, 0f, Mathf.Lerp(0f, 0.72f, Mathf.Clamp01(t / fadeDur)));
+            yield return null;
+        }
+        fullBg.color = new Color(0f, 0f, 0f, 0.72f);
+
+        ShowFinalEndingCard(overlay.transform, isGoodEnding: true, failReasonCode: "", isVi: isVi);
+    }
+
+    private void DuckSceneAudioSources(AudioSource excludeSource, float maxVolume)
+    {
+        AudioSource[] allSources = FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < allSources.Length; i++)
+        {
+            AudioSource src = allSources[i];
+            if (src == null || src == excludeSource) continue;
+            if (src.gameObject == gameObject) continue;
+            if (src.volume > maxVolume)
+            {
+                src.volume = maxVolume;
+            }
         }
     }
 
@@ -501,6 +684,15 @@ public class GameOutcomeManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Kích hoạt trực tiếp Good Ending (dùng khi người chơi hoàn thành & lên giường ngủ ở Night 3).
+    /// </summary>
+    public void TriggerGoodEnding()
+    {
+        if (isEndingPlaying) return;
+        StartCoroutine(PlayEndingSequenceRoutine(true, ""));
+    }
+
+    /// <summary>
     /// Có thể gọi thử trực tiếp từ Inspector hoặc script để test nhanh Good / Bad Ending.
     /// </summary>
     [ContextMenu("Test GOOD ENDING")]
@@ -586,14 +778,35 @@ public class GameOutcomeManager : MonoBehaviour
         if (isGoodEnding) onGoodEndingTriggered?.Invoke();
         else onBadEndingTriggered?.Invoke();
 
-        // CÁCH 1: Nếu em đã tạo Scene Cutscene riêng và điền tên vào Inspector -> chuyển thẳng sang Scene Cutscene đó!
+        // CÁCH 1: Nếu em đã tạo Scene Cutscene riêng (VD: "goodend") -> chuyển THẲNG sang Cutscene mượt mà, KHÔNG hiện màn hình Loading!
         string targetCutsceneScene = isGoodEnding ? goodEndingSceneName : badEndingSceneName;
         if (!string.IsNullOrEmpty(targetCutsceneScene) && Application.CanStreamedLevelBeLoaded(targetCutsceneScene))
         {
             Time.timeScale = 1f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            LevelManager.Instance.LoadLevel(targetCutsceneScene);
+
+            // Fade nhẹ sang đen (0.5s) rồi nạp thẳng Scene cutscene không qua màn hình Loading
+            GameObject fadeOverlay = CreateFullScreenOverlay("CutsceneFadeOverlay", new Color(0f, 0f, 0f, 0f));
+            Image fadeImg = fadeOverlay.GetComponent<Image>();
+            float ft = 0f;
+            while (ft < 0.5f)
+            {
+                ft += Time.unscaledDeltaTime;
+                fadeImg.color = new Color(0f, 0f, 0f, Mathf.Clamp01(ft / 0.5f));
+                yield return null;
+            }
+            fadeImg.color = Color.black;
+
+            CleanupDontDestroyPlayerForCutscene();
+            AsyncOperation op = SceneManager.LoadSceneAsync(targetCutsceneScene, LoadSceneMode.Single);
+            if (op != null)
+            {
+                while (!op.isDone)
+                {
+                    yield return null;
+                }
+            }
             yield break;
         }
 

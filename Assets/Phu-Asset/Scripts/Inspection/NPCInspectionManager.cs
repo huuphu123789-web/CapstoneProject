@@ -358,19 +358,19 @@ public class NPCInspectionManager : MonoBehaviour
 
         bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
         bool hasNight1Phone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
+        bool hasEquipmentPickups = HasPickupTypeInScene(EquipmentPickupType.Gun)
+                                || HasPickupTypeInScene(EquipmentPickupType.Flashlight)
+                                || HasPickupTypeInScene(EquipmentPickupType.Ammo);
+        bool hasReportSoldier = (ReportSoldierInteractable.Instance != null && ReportSoldierInteractable.Instance.startInspectionAfterReport);
 
         // Nếu load lại từ Continue và trước đó đã xong đoạn mở đầu (nghe điện thoại + cutscene xe) -> vào thẳng ca trực kiểm tra NPC!
         if (SaveSlotManager.IsContinueInspectionStarted())
         {
             Invoke(nameof(StartGateInspection), 1.5f);
         }
-        else if (ReportSoldierInteractable.Instance != null && ReportSoldierInteractable.Instance.startInspectionAfterReport)
+        else if (waitForPhoneAndGunBeforeStart && (hasNight1Phone || hasEquipmentPickups || hasReportSoldier))
         {
-            // Ở Night 2 / Night 3 có Report Soldier -> chờ Player gặp Report Soldier nhận báo cáo đêm qua rồi mới bắt đầu ca trực!
-            Debug.Log("[NPCInspectionManager] Đang chờ người chơi gặp Report Soldier để nhận báo cáo đêm qua...");
-        }
-        else if (waitForPhoneAndGunBeforeStart && hasNight1Phone)
-        {
+            // Chờ đủ toàn bộ bước chuẩn bị của Night hiện tại (Night 1: Điện thoại + 3 trang bị; Night 2/3: Report Soldier + 3 trang bị)
             StartCoroutine(WaitForNight1PrepAndStartRoutine());
         }
         else if (startInspectionOnStart || (autoStartIfNoTaskManager && noTaskManager))
@@ -456,21 +456,41 @@ public class NPCInspectionManager : MonoBehaviour
         return false;
     }
 
-    private IEnumerator WaitForNight1PrepAndStartRoutine()
+    public bool AreAllNightPrepRequirementsMet()
     {
+        bool requirePhone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
+        bool requireReport = (ReportSoldierInteractable.Instance != null) && ReportSoldierInteractable.Instance.startInspectionAfterReport;
+        bool requireGun = HasPickupTypeInScene(EquipmentPickupType.Gun);
         bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
         bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
 
-        Debug.Log($"[NPCInspectionManager] Đang chờ chuẩn bị đầu Night 1: Điện thoại + Súng{(requireFlashlight ? " + Đèn pin" : "")}{(requireAmmo ? " + Đạn" : "")}...");
+        bool phoneDone = !requirePhone || Night1CommanderPhone.Instance.HasCompletedCall;
+        bool reportDone = !requireReport || ReportSoldierInteractable.Instance.HasReceivedReport;
+        bool gunDone = !requireGun || HasPlayerPickedUpGun();
+        bool flashDone = !requireFlashlight || HasPlayerPickedUpFlashlight();
+        bool ammoDone = !requireAmmo || HasPlayerPickedUpAmmo();
+
+        return phoneDone && reportDone && gunDone && flashDone && ammoDone;
+    }
+
+    private IEnumerator WaitForNight1PrepAndStartRoutine()
+    {
+        bool requirePhone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
+        bool requireReport = (ReportSoldierInteractable.Instance != null) && ReportSoldierInteractable.Instance.startInspectionAfterReport;
+        bool requireGun = HasPickupTypeInScene(EquipmentPickupType.Gun);
+        bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
+        bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
+
+        Debug.Log($"[NPCInspectionManager] Đang chờ chuẩn bị đầu ca: " +
+                  $"{(requirePhone ? "Điện thoại + " : "")}" +
+                  $"{(requireReport ? "Báo cáo sáng + " : "")}" +
+                  $"{(requireGun ? "Súng + " : "")}" +
+                  $"{(requireFlashlight ? "Đèn pin + " : "")}" +
+                  $"{(requireAmmo ? "Đạn" : "")}".TrimEnd(' ', '+') + "...");
 
         while (!isInspectionActive)
         {
-            bool phoneDone = (Night1CommanderPhone.Instance == null) || Night1CommanderPhone.Instance.HasCompletedCall;
-            bool gunPicked = HasPlayerPickedUpGun();
-            bool flashDone = !requireFlashlight || HasPlayerPickedUpFlashlight();
-            bool ammoDone = !requireAmmo || HasPlayerPickedUpAmmo();
-
-            if (phoneDone && gunPicked && flashDone && ammoDone)
+            if (AreAllNightPrepRequirementsMet())
             {
                 // Nếu trong Scene có gắn Cutscene xe tị nạn chạy tới khi mở cửa kho -> nhường cho Cutscene gọi StartGateInspection() sau khi xe dừng!
                 if (FindAnyObjectByType<RefugeeTruckArrivalCutscene>() != null)
@@ -479,7 +499,7 @@ public class NPCInspectionManager : MonoBehaviour
                     yield break;
                 }
 
-                Debug.Log("[NPCInspectionManager] Đã chuẩn bị đầy đủ trang bị đầu Night 1 -> Bắt đầu ca trực kiểm tra NPC!");
+                Debug.Log("[NPCInspectionManager] Đã chuẩn bị đầy đủ trang bị đầu ca -> Bắt đầu ca trực kiểm tra NPC!");
                 yield return new WaitForSeconds(Mathf.Max(0.2f, delayAfterPrepComplete));
                 if (!isInspectionActive)
                 {
@@ -620,188 +640,15 @@ public class NPCInspectionManager : MonoBehaviour
         }
     }
 
-    private struct NPCDialoguePack
-    {
-        public string keyword;
-        public string voiceFolder;
-        public string arrive;
-        public string[] defense;
-        public string approved;
-        public string denied;
-    }
-
     /// <summary>
-    /// Tự động gán 10 bộ lời thoại + voice khớp từng chữ hoàn toàn khác nhau, không trùng lặp cho từng NPC trong danh sách
+    /// Tự động gán 36 bộ lời thoại + voice (.wav) khớp từng chữ hoàn toàn riêng biệt, không trùng lặp cho từng NPC trong danh sách
     /// (nếu NPC chưa được viết thoại riêng trong Inspector).
     /// </summary>
     public void EnsureUniqueDialoguesAssigned()
     {
         if (npcQueue == null || npcQueue.Count == 0) return;
 
-        NPCDialoguePack[] packs = new NPCDialoguePack[]
-        {
-            // 1. Victor Jean Mercier - Người thường kiệt sức từ trạm tiền tiêu
-            new NPCDialoguePack
-            {
-                keyword = "victor",
-                voiceFolder = "Set_01_Victor",
-                arrive = "Evening, officer. My patrol truck broke down two miles back. Here are my clearance papers.",
-                defense = new string[]
-                {
-                    "My hands are shaking from the frost, not from infection. Check the seal on my ID.",
-                    "The radio tower went dead an hour ago. I walked straight along the main road.",
-                    "I have served at Sector Four for three winters. You can verify my serial number.",
-                    "Please hurry, the mist is thickening behind the treeline."
-                },
-                approved = "Appreciate it, officer. Stay sharp at the post tonight.",
-                denied = "Wait—my papers are genuine! You are locking me out here in the fog!"
-            },
-            // 2. Trinh Hoang Long - SpinningLegs (Cứng nhắc, cố giả giọng quân nhân)
-            new NPCDialoguePack
-            {
-                keyword = "trinh hoang long",
-                voiceFolder = "Set_02_SpinningLegs",
-                arrive = "Reporting for entry, sentinel. Stand still... my knees are merely stiff from the march.",
-                defense = new string[]
-                {
-                    "Do not look down at my boots. The mud makes every step feel... twisted.",
-                    "Every stamp on that folder is regulation. Why are you hesitating?",
-                    "A soldier does not flinch when his joints turn a little further than usual.",
-                    "Open the barrier now. The night air makes my legs restless."
-                },
-                approved = "Wise decision... I will walk right through.",
-                denied = "You noticed the legs, didn't you? Big mistake!"
-            },
-            // 3. Tran Quoc Hung - Crawler (Thì thào, hoảng loạn dưới bóng tối)
-            new NPCDialoguePack
-            {
-                keyword = "crawler",
-                voiceFolder = "Set_03_Crawler",
-                arrive = "Psst... officer... keep the spotlight low. Something crawled beside me in the ditch.",
-                defense = new string[]
-                {
-                    "I am fine, I just prefer staying close to the ground where they cannot see me.",
-                    "Check the pass key quickly, please... the glass between us feels so thin.",
-                    "Did you hear scratching behind your booth? No? Must be the wind...",
-                    "Let me inside before I have to climb over the fence myself."
-                },
-                approved = "Good... stay right where you are, officer.",
-                denied = "Don't turn your back on the booth... I'll find another way in!"
-            },
-            // 4. Le Van Dat - DogBark (Lo lắng vì con chó sủa)
-            new NPCDialoguePack
-            {
-                keyword = "dogbark",
-                voiceFolder = "Set_04_DogBark",
-                arrive = "Hello there! Mind telling your guard dog to settle down? I only came from the supply road.",
-                defense = new string[]
-                {
-                    "Dogs always bark at strangers in the dark. It doesn't mean anything is wrong with me!",
-                    "Look at my documents, not the hound! I smell like campfire smoke, that's all.",
-                    "Seriously, why is it staring at me like that? Just scan my card already.",
-                    "I swear I am clean—your dog is just spooked by the forest!"
-                },
-                approved = "Ha! See? Told you the mutt was overreacting. Thanks, officer!",
-                denied = "Shut that dog up!! You shouldn't have trusted a beast over me!"
-            },
-            // 5. Pham Minh Tuan - Glitch (Ngắt quãng như sóng nhiễu)
-            new NPCDialoguePack
-            {
-                keyword = "glitch",
-                voiceFolder = "Set_05_Glitch",
-                arrive = "Off-officer... requesting gate—gate clearance. Signal is... I mean, my voice is fine.",
-                defense = new string[]
-                {
-                    "Why does the booth light keep flickering? I am standing—standing completely still.",
-                    "Read the ID again. Every line is—is—is synchronized with central command.",
-                    "Don't blink, officer. People get nervous when I move between frames.",
-                    "Grant access now before the static gets louder."
-                },
-                approved = "Access... granted. Entering—entering perimeter.",
-                denied = "Error... rejection not accepted! You cannot erase me!"
-            },
-            // 6. Nguyen Van An - Jumper (Nóng nảy, thúc giục)
-            new NPCDialoguePack
-            {
-                keyword = "jumper",
-                voiceFolder = "Set_06_Jumper",
-                arrive = "Open the gate! Stop staring at the console and buzz me through right now!",
-                defense = new string[]
-                {
-                    "How long does it take to read two sheets of paper?! My heart is pounding out of my chest!",
-                    "You think I walked all this way just to stand under your floodlight?",
-                    "Keep your hand off that red switch, officer. I am warning you.",
-                    "One more second of waiting and I am coming straight through that window!"
-                },
-                approved = "Finally! Should have opened it the moment I got here!",
-                denied = "You hit deny?! You're dead, officer!!"
-            },
-            // 7. ETIENNE PIERRE GIRAR - Screamer (Lạnh lẽo, trống rỗng)
-            new NPCDialoguePack
-            {
-                keyword = "screamer",
-                voiceFolder = "Set_07_Screamer",
-                arrive = "Good night, watchman. It is terribly quiet out here... almost too quiet for your ears.",
-                defense = new string[]
-                {
-                    "My papers are in order. Though I wonder if the glass can hold back a loud sound.",
-                    "Do your speakers ever ring when someone stands this close to the booth?",
-                    "Take your time reading my name. I am very patient... until my throat opens.",
-                    "Approve my passage, and I promise not to wake the whole base."
-                },
-                approved = "How polite... enjoy the silence while it lasts.",
-                denied = "Then cover your ears, watchman!"
-            },
-            // 8. Bui Hoang Viet - Boomer (Không nói chuyện, chỉ phát tiếng bom hẹn giờ bíp bíp)
-            new NPCDialoguePack
-            {
-                keyword = "boomer",
-                voiceFolder = "",
-                arrive = "*BEEP... BEEP... BEEP...*",
-                defense = new string[]
-                {
-                    "*BEEP... BEEP... BEEP...*",
-                    "*BEEP—BEEP—BEEP...*",
-                    "*TICK... TICK... BEEP...*",
-                    "*BEEP! BEEP! BEEP!*"
-                },
-                approved = "*BEEP—BEEP—BEEP!*",
-                denied = "*BEEP—BEEP—BEEP!*"
-            },
-            // 9. Vu Quang Huy - DetachedLimbs (Cứng đờ, giấu tay)
-            new NPCDialoguePack
-            {
-                keyword = "detached",
-                voiceFolder = "Set_09_Detached",
-                arrive = "Evening, sir. I slid my papers through the slot—sorry if my grip looked awkward.",
-                defense = new string[]
-                {
-                    "My shoulders went numb an hour ago. Feels like my arms aren't even attached.",
-                    "Please keep your eyes on the ID photo. Staring at my sleeves makes me uneasy.",
-                    "Everything is still in one piece, officer. Mostly.",
-                    "Just approve the pass so I can sit somewhere warm and pull myself together."
-                },
-                approved = "Much obliged... try not to mind anything I drop.",
-                denied = "Fine! Keep the gate shut—pieces of me will still slip inside!"
-            },
-            // 10. Hoang Duc Anh / Vo Van Nam - Floating & HeadSpin (Mơ hồ, rợn người)
-            new NPCDialoguePack
-            {
-                keyword = "floating",
-                voiceFolder = "Set_10_Floating",
-                arrive = "Officer... have you ever felt like the ground below this checkpoint isn't real?",
-                defense = new string[]
-                {
-                    "I feel so light tonight, like a single gust of wind could lift me over your roof.",
-                    "Look closely at my surrender confirm. Nothing unusual—just ignore the height.",
-                    "From up here, your guard booth looks awfully small and fragile.",
-                    "Let me pass, or I might drift right past the wire anyway."
-                },
-                approved = "Lovely... I will float right in.",
-                denied = "You think a locked gate can hold me to the earth?!"
-            }
-        };
-
+        NPCDialogueLibrary.DialoguePack[] packs = NPCDialogueLibrary.GetAllPacks();
         HashSet<int> usedIndices = new HashSet<int>();
 
         for (int i = 0; i < npcQueue.Count; i++)
@@ -815,13 +662,15 @@ public class NPCInspectionManager : MonoBehaviour
             bool hasCustomDefense = npc.defenseDialogues != null && npc.defenseDialogues.Length > 0 &&
                                     !string.IsNullOrEmpty(npc.defenseDialogues[0]);
 
-            // Ưu tiên chọn bộ thoại khớp với tên/loại NPC mà chưa bị trùng
-            string fullName = ((npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")).ToLowerInvariant();
+            // Ưu tiên chọn đúng bộ thoại khớp tên NPC (chuẩn hóa Unicode NFC/NFD + bỏ dấu) mà chưa bị trùng
+            string fullName = NPCDialogueLibrary.NormalizeForMatch(
+                (npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")
+            );
             int chosenIdx = -1;
 
             for (int p = 0; p < packs.Length; p++)
             {
-                if (!usedIndices.Contains(p) && fullName.Contains(packs[p].keyword))
+                if (!usedIndices.Contains(p) && NPCDialogueLibrary.MatchesPack(fullName, packs[p]))
                 {
                     chosenIdx = p;
                     break;
@@ -844,7 +693,7 @@ public class NPCInspectionManager : MonoBehaviour
             if (chosenIdx < 0) chosenIdx = i % packs.Length;
             usedIndices.Add(chosenIdx);
 
-            NPCDialoguePack pack = packs[chosenIdx];
+            NPCDialogueLibrary.DialoguePack pack = packs[chosenIdx];
             if (!hasCustomArrive) npc.dialogueOnArrive = pack.arrive;
             if (!hasCustomDefense) npc.defenseDialogues = pack.defense;
             if (string.IsNullOrEmpty(npc.dialogueOnApproved) || npc.dialogueOnApproved.StartsWith("Thank you so much, officer!"))
@@ -1918,10 +1767,11 @@ public class NPCInspectionManager : MonoBehaviour
         {
             Debug.LogWarning("[NPCInspectionManager] Bạn đã bắn nhầm một người dân vô tội!");
             GameOutcomeManager.Instance.RecordInnocentKilled();
-            bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-            ShowDialogue(isVi ? "Sĩ Quan" : "Officer",
-                isVi ? "Trời ơi... đó là người thật mà!!" : "God... no... that was a real human!!",
-                3.2f, null);
+            EquipmentPickup.PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_ShotInnocent.wav",
+                "God... no... that was a real human!!",
+                "Trời ơi... đó là người thật mà!!"
+            );
         }
 
         if (InspectionDeskInteractable.instance != null)
@@ -2133,12 +1983,11 @@ public class NPCInspectionManager : MonoBehaviour
 
         GameOutcomeManager.Instance.ArchiveCurrentNightForMorningReport();
 
-        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-        ShowDialogue(
-            isVi ? "Sĩ Quan" : "Officer",
-            isVi ? "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
-                 : "Shift's over for tonight... Time to head back to bed and get some sleep.",
-            4.5f, null);
+        EquipmentPickup.PlayPlayerSelfLine(
+            "Assets/Phu-Asset/Audio/PlayerVoice/Player_ShiftOverSleep.wav",
+            "Shift's over for tonight... Time to head back to bed and get some sleep.",
+            "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
+        );
     }
 
     /// <summary>

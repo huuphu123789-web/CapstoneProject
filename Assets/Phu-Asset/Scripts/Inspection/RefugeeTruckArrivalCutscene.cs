@@ -308,16 +308,12 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
             truckAudioSource.Stop();
         }
 
-        // Hiện lời tự nhủ ngắn của Player khi thấy xe tị nạn dừng lại
-        if (NPCInspectionManager.instance != null)
-        {
-            bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-            NPCInspectionManager.instance.ShowDialogue(
-                isVi ? "Sĩ Quan" : "Officer",
-                isVi ? "Xe chở người tị nạn tới rồi... Về bốt gác bắt đầu kiểm tra thôi."
-                     : "The refugee transport just pulled up... Time to get back to the booth.",
-                3.5f, null);
-        }
+        // Hiện lời tự nhủ ngắn + phát giọng Player khi thấy xe tị nạn dừng lại
+        EquipmentPickup.PlayPlayerSelfLine(
+            "Assets/Phu-Asset/Audio/PlayerVoice/Player_TruckArrived.wav",
+            "The refugee transport just pulled up... Time to get back to the booth.",
+            "Xe chở người tị nạn tới rồi... Về bốt gác bắt đầu kiểm tra thôi."
+        );
 
         // 5. Giữ khung hình 1 nhịp sau khi xe dừng hẳn
         float holdElapsed = 0f;

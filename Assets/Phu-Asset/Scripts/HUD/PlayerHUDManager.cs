@@ -158,43 +158,51 @@ public class PlayerHUDManager : MonoBehaviour
 
     private void HandleWeaponInput()
     {
-        if (Time.time < _nextWeaponInputTime) return;
+        if (PlayerGun.LastInputHandledFrame == Time.frameCount) return;
+        if (Time.unscaledTime < _nextWeaponInputTime) return;
 
         if (playerGun == null)
         {
-            TryFindMissingComponents();
-            if (playerGun == null) return;
+            playerGun = PlayerGun.GetPlayerGun();
+            if (playerGun == null)
+            {
+                TryFindMissingComponents();
+                if (playerGun == null) return;
+            }
         }
 
-        if (!playerGun.HasGun) return;
+        if (!playerGun.HasGun && playerGun.IsHolstered) return;
 
         bool togglePressed = false;
-        if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame))
         {
             togglePressed = true;
         }
-        else if (Mathf.Abs(Input.GetAxis("Mouse ScrollWheel")) > 0.05f || Input.mouseScrollDelta.y != 0f)
+        Mouse m = Mouse.current;
+        if (!togglePressed && m != null && Mathf.Abs(m.scroll.ReadValue().y) > 0.1f)
         {
             togglePressed = true;
         }
-        else
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!togglePressed)
         {
-            try
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) || Input.GetKeyDown(KeyCode.H))
             {
-                Keyboard kb = Keyboard.current;
-                if (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame))
-                    togglePressed = true;
-
-                Mouse m = Mouse.current;
-                if (m != null && Mathf.Abs(m.scroll.ReadValue().y) > 0.1f)
-                    togglePressed = true;
+                togglePressed = true;
             }
-            catch { }
+            else if (Mathf.Abs(Input.GetAxis("Mouse ScrollWheel")) > 0.05f || Input.mouseScrollDelta.y != 0f)
+            {
+                togglePressed = true;
+            }
         }
+#endif
 
         if (togglePressed)
         {
-            _nextWeaponInputTime = Time.time + 0.3f;
+            _nextWeaponInputTime = Time.unscaledTime + 0.35f;
             playerGun.ToggleGun();
             UpdateControlsHintUI();
         }

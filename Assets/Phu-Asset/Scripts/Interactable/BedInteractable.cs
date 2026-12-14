@@ -471,14 +471,11 @@ public class BedInteractable : Interactable
 
         if (!CanSleepNow())
         {
-            if (NPCInspectionManager.instance != null)
-            {
-                bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-                NPCInspectionManager.instance.ShowDialogue(
-                    isVi ? "Sĩ Quan" : "Officer",
-                    isVi ? "Chưa đi ngủ được... Mình vẫn còn ca trực chưa xong." : "I can't sleep yet... I still have a shift to finish.",
-                    3.0f, null);
-            }
+            EquipmentPickup.PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_CantSleepYet.wav",
+                "I can't sleep yet... I still have a shift to finish.",
+                "Chưa đi ngủ được... Mình vẫn còn ca trực chưa xong."
+            );
             return;
         }
 
@@ -612,7 +609,20 @@ public class BedInteractable : Interactable
         // 10. Chờ trong bóng tối
         yield return new WaitForSeconds(waitBeforeLoad);
 
-        // 11. Lưu báo cáo đêm vừa xong & chuyển sang Scene đêm tiếp theo qua LevelManager (có màn hình Loading + WakeUpBlink)
+        // 11. Nếu đang ở Night 3 (đêm cuối) -> mặc định kích hoạt GOOD ENDING luôn!
+        GameOutcomeManager.Instance.ArchiveCurrentNightForMorningReport();
+        SaveSlotManager.ClearContinueState();
+
+        if (GameOutcomeManager.Instance.IsFinalNight())
+        {
+            Debug.Log("[Bed] Đã hoàn thành và lên giường ngủ ở Night 3 -> Kích hoạt mặc định GOOD ENDING!");
+            currentFadeAlpha = 0f; // Tắt màn đen OnGUI của Bed để không che màn hình Good Ending
+            isSleeping = false;
+            GameOutcomeManager.Instance.TriggerGoodEnding();
+            yield break;
+        }
+
+        // Chuyển sang Scene đêm tiếp theo qua LevelManager (có màn hình Loading + WakeUpBlink)
         string targetScene = nextSceneName;
         if (string.IsNullOrEmpty(targetScene))
         {
@@ -620,9 +630,6 @@ public class BedInteractable : Interactable
             if (cur.Contains("night-1") || cur.Contains("night 1") || cur.Contains("night1")) targetScene = "Night-2";
             else if (cur.Contains("night-2") || cur.Contains("night 2") || cur.Contains("night2")) targetScene = "Night-3";
         }
-
-        GameOutcomeManager.Instance.ArchiveCurrentNightForMorningReport();
-        SaveSlotManager.ClearContinueState();
 
         Debug.Log($"[Bed] Tải Scene tiếp theo: {targetScene}");
         if (!string.IsNullOrEmpty(targetScene))

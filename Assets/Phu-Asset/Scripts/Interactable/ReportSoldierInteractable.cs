@@ -412,7 +412,16 @@ public class ReportSoldierInteractable : Interactable
         if (firstTime && startInspectionAfterReport &&
             NPCInspectionManager.instance != null && !NPCInspectionManager.instance.isInspectionActive)
         {
-            NPCInspectionManager.instance.StartGateInspection();
+            // Chỉ vào ca kiểm tra NPC ngay nếu người chơi ĐÃ lấy đủ Súng + Đèn pin + Đạn;
+            // nếu chưa lấy đủ thì NPCInspectionManager sẽ tự chờ đến khi lấy đủ 3 món!
+            if (NPCInspectionManager.instance.AreAllNightPrepRequirementsMet())
+            {
+                NPCInspectionManager.instance.StartGateInspection();
+            }
+            else
+            {
+                Debug.Log("[ReportSoldierInteractable] Đã xem báo cáo sáng -> Đang chờ người chơi lấy đủ Súng + Đèn pin + Đạn trước khi gọi NPC!");
+            }
         }
     }
 

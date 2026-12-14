@@ -42,7 +42,6 @@ public class EquipmentPickup : Interactable
     public static bool HasPickedUpFlashlight { get; private set; }
     public static bool HasPickedUpGun { get; private set; }
     public static bool HasPickedUpAmmo { get; private set; }
-    private static bool hasSpokenNeedAmmoLine = false;
     private static bool hasSpokenReadyLine = false;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -51,7 +50,6 @@ public class EquipmentPickup : Interactable
         HasPickedUpFlashlight = false;
         HasPickedUpGun = false;
         HasPickedUpAmmo = false;
-        hasSpokenNeedAmmoLine = false;
         hasSpokenReadyLine = false;
     }
 
@@ -79,7 +77,6 @@ public class EquipmentPickup : Interactable
         if (equipmentType == EquipmentPickupType.Flashlight && SaveSlotManager.IsContinueHasFlashlight())
         {
             HasPickedUpFlashlight = true;
-            hasSpokenNeedAmmoLine = true;
             FlashlightController fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
             if (fController != null) fController.EquipFlashlight(turnOnImmediately: false);
             if (TaskManager.instance != null) TaskManager.instance.hasFlashlight = true;
@@ -89,7 +86,6 @@ public class EquipmentPickup : Interactable
         else if (equipmentType == EquipmentPickupType.Gun && SaveSlotManager.IsContinueHasGun())
         {
             HasPickedUpGun = true;
-            hasSpokenNeedAmmoLine = true;
             PlayerGun gun = PlayerGun.GetPlayerGun();
             if (gun != null)
             {
@@ -242,14 +238,11 @@ public class EquipmentPickup : Interactable
         if ((equipmentType == EquipmentPickupType.Gun || equipmentType == EquipmentPickupType.Flashlight) &&
             Night1CommanderPhone.Instance != null && !Night1CommanderPhone.Instance.HasCompletedCall)
         {
-            if (NPCInspectionManager.instance != null)
-            {
-                bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-                NPCInspectionManager.instance.ShowDialogue(
-                    isVi ? "Sĩ Quan" : "Officer",
-                    isVi ? "Mình nên nghe điện thoại của Chỉ Huy trước đã..." : "I should answer the Commander's call first...",
-                    3.0f, null);
-            }
+            PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_AnswerPhoneFirst.wav",
+                "I should answer the Commander's call first...",
+                "Mình nên nghe điện thoại của Chỉ Huy trước đã..."
+            );
             return;
         }
 
@@ -265,8 +258,9 @@ public class EquipmentPickup : Interactable
 
             if (fController != null)
             {
-                fController.EquipFlashlight(turnOnImmediately: true);
-                Debug.Log("[EquipmentPickup] Đã nhặt ĐÈN PIN! Đèn đã bật sáng. Nhấn phím F để bật/tắt.");
+                // Nhặt đèn pin ở trạng thái TẮT; người chơi tự bấm phím F khi muốn bật
+                fController.EquipFlashlight(turnOnImmediately: false);
+                Debug.Log("[EquipmentPickup] Đã nhặt ĐÈN PIN (đang tắt). Nhấn phím F để bật/tắt.");
             }
             else
             {
@@ -360,8 +354,8 @@ public class EquipmentPickup : Interactable
         }
         else if (equipmentType == EquipmentPickupType.Ammo)
         {
-            // Nhặt đạn cho súng
-            PlayerGun gun = FindAnyObjectByType<PlayerGun>();
+            // Nhặt đạn cho đúng khẩu súng chính của Player
+            PlayerGun gun = PlayerGun.GetPlayerGun();
             if (gun == null)
             {
                 Camera cam = Camera.main;
@@ -396,16 +390,8 @@ public class EquipmentPickup : Interactable
         PlayerGun gun = PlayerGun.GetPlayerGun();
         bool hasAmmoNow = HasPickedUpAmmo || PlayerGun.storedAmmo > 0 || (gun != null && gun.CurrentAmmo > 0);
 
-        if (hasGunNow && hasFlashNow && !hasAmmoNow && !hasSpokenNeedAmmoLine)
-        {
-            hasSpokenNeedAmmoLine = true;
-            PlayPlayerSelfLine(
-                "Assets/Phu-Asset/Audio/PlayerVoice/Player_NeedAmmo.wav",
-                "Got the gun and flashlight... Now let's head to the ammo storage and grab some ammo.",
-                "Có súng với đèn pin rồi... Giờ tới kho đạn lấy ít đạn thôi nào."
-            );
-        }
-        else if (hasGunNow && hasFlashNow && hasAmmoNow && !hasSpokenReadyLine)
+        // Chỉ phát thoại khi đã lấy đủ cả 3 trang bị (Súng + Đèn pin + Đạn)
+        if (hasGunNow && hasFlashNow && hasAmmoNow && !hasSpokenReadyLine)
         {
             hasSpokenReadyLine = true;
             PlayPlayerSelfLine(
@@ -416,7 +402,7 @@ public class EquipmentPickup : Interactable
         }
     }
 
-    private static void PlayPlayerSelfLine(string editorClipPath, string enText, string viText)
+    public static void PlayPlayerSelfLine(string editorClipPath, string enText, string viText)
     {
         AudioClip clip = null;
 #if UNITY_EDITOR

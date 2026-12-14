@@ -120,7 +120,9 @@ public class PlayerGun : MonoBehaviour
     // ── Noi bo ──
     private AudioSource _audioSource;
     private float _nextFireTime = 0f;
-    private float _nextToggleTime = 0f;
+    private static float _nextToggleTime = 0f;
+    private static int _lastToggleFrame = -1;
+    public static int LastInputHandledFrame { get; private set; } = -1;
     private Coroutine _muzzleFlashCoroutine;
     private Coroutine _recoilCoroutine;
     private Vector3 _defaultLocalPos = new Vector3(0.16f, -0.12f, 0.32f);
@@ -195,7 +197,7 @@ public class PlayerGun : MonoBehaviour
                         || GetComponentInParent<PlayerController>() != null 
                         || GetComponentInParent<Camera>() != null
                         || gameObject.name.ToLower().Contains("gun");
-        if (isPlayerGun)
+        if (isPlayerGun && Instance == null)
         {
             Instance = this;
         }
@@ -505,9 +507,18 @@ public class PlayerGun : MonoBehaviour
 
     private void Update()
     {
-        // Khong xu ly neu day la model sung trang tri trong Map/Tu ma khong nam tren Player
-        if (Instance != null && Instance != this && GetComponentInParent<Camera>() == null && !transform.root.CompareTag("Player"))
+        // Đảm bảo chỉ duy nhất 1 khẩu PlayerGun chính (Instance) nhận phím bấm & bắn súng,
+        // tránh trường hợp có 2 khẩu súng cùng tồn tại gây ra 3 trạng thái (0 đạn / có đạn / tắt súng)
+        if (Instance == null)
         {
+            Instance = GetPlayerGun();
+        }
+        if (Instance != null && Instance != this)
+        {
+            if (!_isHolstered)
+            {
+                HolsterGun();
+            }
             return;
         }
 
@@ -516,37 +527,35 @@ public class PlayerGun : MonoBehaviour
         if (PauseMenuController.instance != null && PauseMenuController.instance.isPaused) return;
         if (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) return;
 
-        // 2. Không bắn khi chuột đang click trên UI (Menu, Setting, Button)
-        if (UnityEngine.EventSystems.EventSystem.current != null && 
-            UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
-            return;
-
-        // Kiểm tra phím 1, H, G hoặc lăn chuột giữa để rút/cất súng
+        // Kiểm tra phím 1, H hoặc lăn chuột giữa để rút/cất súng (chạy TRƯỚC IsPointerOverGameObject để không bao giờ bị HUD chặn!)
         HandleWeaponSwitchInput();
 
         // Khong lam gi khi da cat sung
         if (_isHolstered) return;
 
+        // 2. Không bắn khi chuột đang click trên UI (Menu, Setting, Button)
+        if (Cursor.lockState != CursorLockMode.Locked &&
+            UnityEngine.EventSystems.EventSystem.current != null &&
+            UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+            return;
+
         IsAimingAtNPC = CheckAimingAtNPC();
 
-        // Ho tro ca Old Input Manager va New Input System
+        // Hỗ trợ ưu tiên New Input System trước (tránh lỗi InvalidOperationException trên Unity 6!)
         bool firePressed = false;
-        if (Input.GetMouseButtonDown(0))
+#if ENABLE_INPUT_SYSTEM
+        Mouse mouse = Mouse.current;
+        if (mouse != null && mouse.leftButton.wasPressedThisFrame)
         {
             firePressed = true;
         }
-        else
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!firePressed && Input.GetMouseButtonDown(0))
         {
-            try
-            {
-                Mouse mouse = Mouse.current;
-                if (mouse != null && mouse.leftButton.wasPressedThisFrame)
-                {
-                    firePressed = true;
-                }
-            }
-            catch { }
+            firePressed = true;
         }
+#endif
 
         if (firePressed && Time.time >= _nextFireTime)
         {
@@ -578,47 +587,40 @@ public class PlayerGun : MonoBehaviour
 
         bool togglePressed = false;
 
-        // 1. Phím 1 (Alpha1 hoặc Keypad1)
-        if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+        // Ưu tiên đọc New Input System trước (tránh bị Legacy Input ném lỗi chặn trên Unity 6!)
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
         {
-            togglePressed = true;
-        }
-        // 2. Phím H (Holster - Rất trực quan để cất súng)
-        else if (Input.GetKeyDown(KeyCode.H))
-        {
-            togglePressed = true;
-        }
-        // 3. Phím G (Nếu đã sở hữu súng thì nhấn G sẽ cất / rút súng)
-        // Phím G đã dành riêng cho phím tắt Good Ending (dùng phím 1, H hoặc lăn chuột để rút/cất súng)
-        // 4. Lăn chuột giữa (Mouse ScrollWheel)
-        else if (Mathf.Abs(Input.GetAxis("Mouse ScrollWheel")) > 0.05f || Input.mouseScrollDelta.y != 0f)
-        {
-            togglePressed = true;
-        }
-        // 5. Hỗ trợ New Input System
-        else
-        {
-            try
+            if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ||
+                kb.hKey.wasPressedThisFrame)
             {
-                Keyboard kb = Keyboard.current;
-                if (kb != null)
-                {
-                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ||
-                        kb.hKey.wasPressedThisFrame)
-                    {
-                        togglePressed = true;
-                    }
-                }
-
-                Mouse m = Mouse.current;
-                if (m != null && Mathf.Abs(m.scroll.ReadValue().y) > 0.1f)
-                    togglePressed = true;
+                togglePressed = true;
             }
-            catch { }
         }
+
+        Mouse m = Mouse.current;
+        if (!togglePressed && m != null && Mathf.Abs(m.scroll.ReadValue().y) > 0.1f)
+        {
+            togglePressed = true;
+        }
+#endif
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!togglePressed)
+        {
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) ||
+                Input.GetKeyDown(KeyCode.H) ||
+                Mathf.Abs(Input.GetAxis("Mouse ScrollWheel")) > 0.05f || Input.mouseScrollDelta.y != 0f)
+            {
+                togglePressed = true;
+            }
+        }
+#endif
 
         if (togglePressed)
         {
+            LastInputHandledFrame = Time.frameCount;
             ToggleGun();
         }
     }
@@ -628,9 +630,11 @@ public class PlayerGun : MonoBehaviour
     /// </summary>
     public void ToggleGun()
     {
-        if (Time.time < _nextToggleTime) return;
+        if (_lastToggleFrame == Time.frameCount) return;
+        if (Time.unscaledTime < _nextToggleTime) return;
 
-        _nextToggleTime = Time.time + 0.3f;
+        _lastToggleFrame = Time.frameCount;
+        _nextToggleTime = Time.unscaledTime + 0.35f;
 
         if (_isHolstered)
         {
@@ -817,11 +821,22 @@ public class PlayerGun : MonoBehaviour
     {
         _isHolstered = true;
 
-        // 1. Tắt toàn bộ Renderers
+        // 0. Tắt Animator TRƯỚC khi tắt mesh/children để Animator không bật lại trạng thái cũ
+        if (gunAnimator != null)
+        {
+            gunAnimator.enabled = false;
+        }
+        Animator[] childAnims = GetComponentsInChildren<Animator>(true);
+        foreach (var anim in childAnims)
+        {
+            if (anim != null) anim.enabled = false;
+        }
+
+        // 1. Tắt toàn bộ Renderers (kể cả MeshRenderer & SkinnedMeshRenderer)
         Renderer[] rends = GetComponentsInChildren<Renderer>(true);
         foreach (var r in rends)
         {
-            r.enabled = false;
+            if (r != null) r.enabled = false;
         }
 
         // 2. Tắt toàn bộ GameObject con chứa Mesh súng (Cube.000, Cube.004, Cylinder.006, v.v.)
@@ -841,9 +856,19 @@ public class PlayerGun : MonoBehaviour
             gunModelObject.SetActive(false);
         }
 
-        if (gunAnimator != null)
+        // 3. Đảm bảo nếu có khẩu PlayerGun phụ nào khác trên Player/Camera cũng bị ẩn đồng bộ
+        PlayerGun[] allGuns = FindObjectsByType<PlayerGun>(FindObjectsInactive.Include);
+        for (int i = 0; i < allGuns.Length; i++)
         {
-            gunAnimator.enabled = false;
+            PlayerGun other = allGuns[i];
+            if (other == null || other == this || other._isHolstered) continue;
+            bool onPlayer = other.transform.root.CompareTag("Player")
+                         || other.GetComponentInParent<Camera>() != null
+                         || other.GetComponentInParent<PlayerController>() != null;
+            if (onPlayer)
+            {
+                other.HolsterGun();
+            }
         }
 
         if (PlayerHUDManager.instance != null)
@@ -851,7 +876,7 @@ public class PlayerGun : MonoBehaviour
             PlayerHUDManager.instance.OnGunHolstered();
         }
 
-        Debug.Log("[PlayerGun] ĐÃ CẤT SÚNG (Holstered)! Nhấn [1], [H] hoặc [G] để rút súng lại.");
+        Debug.Log("[PlayerGun] ĐÃ CẤT SÚNG (Holstered)! Nhấn [1], [H] hoặc lăn chuột để rút súng lại.");
     }
 
     /// <summary>
@@ -859,6 +884,20 @@ public class PlayerGun : MonoBehaviour
     /// </summary>
     public void DrawGun()
     {
+        // Nếu có nhiều hơn 1 PlayerGun trong Scene, luôn chỉ rút khẩu súng chính (Instance)
+        if (Instance != null && Instance != this)
+        {
+            if (!_isHolstered) HolsterGun();
+            Instance.DrawGun();
+            return;
+        }
+
+        // Đồng bộ lại số đạn dự trữ để không bao giờ bị hiển thị 0 đạn khi đã nhặt đạn
+        if (storedAmmo > currentAmmo)
+        {
+            currentAmmo = Mathf.Clamp(storedAmmo, 0, maxAmmo);
+        }
+
         hasGun = true;
         _hasBeenExplicitlyDrawn = true;
         _isHolstered = false;
@@ -1020,6 +1059,14 @@ public class PlayerGun : MonoBehaviour
             PlayerHUDManager.instance.UpdateAmmoUI(currentAmmo, maxAmmo);
         }
         Debug.Log($"[PlayerGun] Đã hồi đầy {maxAmmo} viên đạn cho màn mới!");
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
     }
 }
 

@@ -157,7 +157,7 @@ public class PlayerController : MonoBehaviour
     {
         // Dừng di chuyển khi game đang Pause, đang xem CCTV, hoặc đang nghe điện thoại Chỉ Huy
         bool isListeningPhone = Night1CommanderPhone.Instance != null && Night1CommanderPhone.Instance.IsCallInProgress;
-        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV || isListeningPhone || ReportSoldierInteractable.IsInspectingClipboard)
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV || isListeningPhone || ReportSoldierInteractable.IsInspectingClipboard || ShiftReportClipboardInteractable.IsReadingClipboard)
         {
             isMoving = false;
             isSprinting = false;

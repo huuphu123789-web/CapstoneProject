@@ -99,9 +99,94 @@ public class NPCRosterDatabase : ScriptableObject
             existing.Add(prefab);
         }
 
+        AssignUniqueDialoguesAndVoicesInternal();
+
         UnityEditor.EditorUtility.SetDirty(this);
         UnityEditor.AssetDatabase.SaveAssets();
-        Debug.Log($"[NPCRosterDatabase] Đã tự động quét thêm {addedNormal} Normal và {addedMutant} Mutant từ Assets/Phu-Asset/Prefabs/NPC!");
+        Debug.Log($"[NPCRosterDatabase] Đã tự động quét thêm {addedNormal} Normal và {addedMutant} Mutant từ Assets/Phu-Asset/Prefabs/NPC và gán đủ lời thoại + voice riêng!");
+    }
+
+    [ContextMenu("Tự Động Gán Lời Thoại & Voice Riêng Cho Tất Cả NPC")]
+    public void AssignUniqueDialoguesAndVoices()
+    {
+        int updated = AssignUniqueDialoguesAndVoicesInternal();
+        UnityEditor.EditorUtility.SetDirty(this);
+        UnityEditor.AssetDatabase.SaveAssets();
+        Debug.Log($"[NPCRosterDatabase] Đã gán lời thoại & giọng nói riêng biệt cho {updated} NPC trong Roster Database!");
+    }
+
+    private int AssignUniqueDialoguesAndVoicesInternal()
+    {
+        NPCDialogueLibrary.DialoguePack[] packs = NPCDialogueLibrary.GetAllPacks();
+        HashSet<int> usedIndices = new HashSet<int>();
+        List<NPCInspectionProfile> all = new List<NPCInspectionProfile>();
+        if (normalPool != null) all.AddRange(normalPool);
+        if (mutantPool != null) all.AddRange(mutantPool);
+
+        int count = 0;
+        for (int i = 0; i < all.Count; i++)
+        {
+            NPCInspectionProfile npc = all[i];
+            if (npc == null) continue;
+
+            string fullName = NPCDialogueLibrary.NormalizeForMatch(
+                (npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")
+            );
+
+            int chosenIdx = -1;
+            for (int p = 0; p < packs.Length; p++)
+            {
+                if (!usedIndices.Contains(p) && NPCDialogueLibrary.MatchesPack(fullName, packs[p]))
+                {
+                    chosenIdx = p;
+                    break;
+                }
+            }
+            if (chosenIdx < 0)
+            {
+                for (int p = 0; p < packs.Length; p++)
+                {
+                    if (!usedIndices.Contains(p))
+                    {
+                        chosenIdx = p;
+                        break;
+                    }
+                }
+            }
+            if (chosenIdx < 0) continue;
+
+            usedIndices.Add(chosenIdx);
+            NPCDialogueLibrary.DialoguePack pack = packs[chosenIdx];
+
+            npc.dialogueOnArrive = pack.arrive;
+            npc.defenseDialogues = (string[])pack.defense.Clone();
+            npc.dialogueOnApproved = pack.approved;
+            npc.dialogueOnDenied = pack.denied;
+
+            if (!string.IsNullOrEmpty(pack.voiceFolder))
+            {
+                string voiceBase = $"Assets/Phu-Asset/Audio/NPCVoice/{pack.voiceFolder}";
+                npc.voiceArriveClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>($"{voiceBase}/Arrive.wav");
+                npc.voiceApproveClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>($"{voiceBase}/Approve.wav");
+                npc.voiceDenyClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>($"{voiceBase}/Deny.wav");
+                npc.defenseVoiceClips = new AudioClip[4];
+                for (int d = 0; d < 4; d++)
+                {
+                    npc.defenseVoiceClips[d] = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>($"{voiceBase}/Defense_{d + 1}.wav");
+                }
+            }
+            else
+            {
+                npc.voiceArriveClip = null;
+                npc.voiceApproveClip = null;
+                npc.voiceDenyClip = null;
+                npc.defenseVoiceClips = new AudioClip[0];
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     private static bool DetermineIsMutantPrefab(GameObject prefab, string assetPath)

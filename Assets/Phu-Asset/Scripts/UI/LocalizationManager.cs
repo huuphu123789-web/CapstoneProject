@@ -133,6 +133,7 @@ public class LocalizationManager : MonoBehaviour
         ("Open Drawer", "Mở Ngăn Kéo"),
         ("Close Drawer", "Đóng Ngăn Kéo"),
         ("Receive Shift Report", "Nhận Báo Cáo Ca Trực"),
+        ("Read Shift Report", "Đọc Báo Cáo Ca Trực"),
         ("Go to sleep", "Đi Ngủ"),
         ("Finish your shift first", "Hoàn Thành Ca Trực Trước"),
         ("Open Door", "Mở Cửa"),
