@@ -131,6 +131,31 @@ public class ShiftReportClipboardInteractable : Interactable
             EnsureReportSurface();
             RefreshReportContent();
         }
+
+        // Sau khi tỉnh dậy ở Night 2 / Night 3 -> Player tự nhắc kiểm tra bảng báo cáo đêm qua
+        if (!SaveSlotManager.IsContinueInspectionStarted())
+        {
+            StartCoroutine(SpeakCheckReportAfterWakeUpRoutine());
+        }
+    }
+
+    private IEnumerator SpeakCheckReportAfterWakeUpRoutine()
+    {
+        // Chờ hiệu ứng chớp mắt tỉnh dậy kết thúc hoàn toàn
+        while (WakeUpBlinkEffect.IsWakingUp)
+        {
+            yield return null;
+        }
+
+        yield return new WaitForSeconds(0.6f);
+
+        if (HasReadReport || IsReadingClipboard) yield break;
+
+        EquipmentPickup.PlayPlayerSelfLine(
+            "Assets/Phu-Asset/Audio/PlayerVoice/Player_CheckReport.wav",
+            "Morning already... Let me check last night's shift report on the clipboard.",
+            "Sáng rồi à... Để xem bảng báo cáo ca trực đêm qua trên bàn nào."
+        );
     }
 
     private void OnDestroy()
@@ -296,7 +321,7 @@ public class ShiftReportClipboardInteractable : Interactable
                 : (breaches > 0 ? "CẢNH BÁO — CÓ ĐỘT BIẾN LỌT VÀO" : "LƯU Ý — BẮN NHẦM DÂN THƯỜNG");
 
             reportTMP.text =
-                $"<align=center><size=30><b>BÁO CÁO CA TRỰC</b></size>\n<size=20>{title}</size></align>\n" +
+                $"<align=center><size=115%><b>BÁO CÁO CA TRỰC</b></size>\n<size=80%>{title}</size></align>\n" +
                 $"<align=center>──────────────</align>\n" +
                 $"• Người thật cứu: <b>{saved}</b>\n" +
                 $"• Đột biến chặn:  <b>{blocked}</b>\n" +
@@ -304,7 +329,7 @@ public class ShiftReportClipboardInteractable : Interactable
                 $"• Bắn nhầm dân:   <b>{killed}</b>\n" +
                 $"• Đột biến lọt:   <b>{breaches}</b>\n" +
                 $"<align=center>──────────────</align>\n" +
-                $"<align=center><size=20><color={statusHex}><b>{status}</b></color></size></align>";
+                $"<align=center><size=85%><color={statusHex}><b>{status}</b></color></size></align>";
         }
         else
         {
@@ -313,7 +338,7 @@ public class ShiftReportClipboardInteractable : Interactable
                 : (breaches > 0 ? "WARNING — ANOMALY BREACH" : "CAUTION — CIVILIAN CASUALTY");
 
             reportTMP.text =
-                $"<align=center><size=32><b>SHIFT REPORT</b></size>\n<size=20>{title}</size></align>\n" +
+                $"<align=center><size=115%><b>SHIFT REPORT</b></size>\n<size=80%>{title}</size></align>\n" +
                 $"<align=center>──────────────</align>\n" +
                 $"• Humans Saved:    <b>{saved}</b>\n" +
                 $"• Mutants Stopped: <b>{blocked}</b>\n" +
@@ -321,7 +346,7 @@ public class ShiftReportClipboardInteractable : Interactable
                 $"• Innocents Shot:  <b>{killed}</b>\n" +
                 $"• Mutant Breaches: <b>{breaches}</b>\n" +
                 $"<align=center>──────────────</align>\n" +
-                $"<align=center><size=19><color={statusHex}><b>{status}</b></color></size></align>";
+                $"<align=center><size=85%><color={statusHex}><b>{status}</b></color></size></align>";
         }
     }
 

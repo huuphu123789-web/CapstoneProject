@@ -1097,34 +1097,90 @@ public class NPCInspectionManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Tự động gắn Night1CommanderPhone lên GameObject tên "Phone" trong Night-1 nếu chưa gắn tay trong Inspector
+    /// Tự động gắn Night1CommanderPhone lên GameObject "defaultmaterial_0" nằm trong "table commander" ở Night-1
+    /// (thay thế cho GameObject "Phone" cũ).
     /// </summary>
     private void EnsureNight1CommanderPhone()
     {
-        if (FindAnyObjectByType<Night1CommanderPhone>(FindObjectsInactive.Include) != null) return;
-
         string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
         if (!sceneName.Contains("night-1") && !sceneName.Contains("night 1") && !sceneName.Contains("night1")) return;
 
-        GameObject phoneObj = GameObject.Find("Phone");
-        if (phoneObj == null)
+        Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+        GameObject targetPhoneObj = null;
+
+        // Ưu tiên 1: Tìm đúng "defaultMaterial_0" nằm bên trong "TableCommand" / "old_style_military_radio"
+        for (int i = 0; i < all.Length; i++)
         {
-            Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
+            Transform t = all[i];
+            if (t == null) continue;
+            if (!t.name.Equals("defaultmaterial_0", StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (HasAncestorMatching(t, "tablecommand") ||
+                HasAncestorMatching(t, "table command") ||
+                HasAncestorMatching(t, "old_style_military_radio"))
+            {
+                targetPhoneObj = t.gameObject;
+                break;
+            }
+        }
+
+        // Fallback 2: Nếu chỉ có 1 object tên defaultMaterial_0 -> dùng luôn
+        if (targetPhoneObj == null)
+        {
             for (int i = 0; i < all.Length; i++)
             {
-                if (all[i] != null && all[i].name.Equals("Phone", StringComparison.OrdinalIgnoreCase))
+                if (all[i] != null && all[i].name.Equals("defaultmaterial_0", StringComparison.OrdinalIgnoreCase))
                 {
-                    phoneObj = all[i].gameObject;
+                    targetPhoneObj = all[i].gameObject;
                     break;
                 }
             }
         }
 
-        if (phoneObj != null && phoneObj.GetComponent<Night1CommanderPhone>() == null)
+        // Fallback nếu người dùng đổi tên cha: tìm "Phone" cũ
+        if (targetPhoneObj == null)
         {
-            phoneObj.AddComponent<Night1CommanderPhone>();
-            Debug.Log("[NPCInspectionManager] Đã tự động gắn Night1CommanderPhone lên GameObject 'Phone' cho cuộc gọi mở đầu Night 1!");
+            if (FindAnyObjectByType<Night1CommanderPhone>(FindObjectsInactive.Include) != null) return;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].name.Equals("Phone", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetPhoneObj = all[i].gameObject;
+                    break;
+                }
+            }
         }
+
+        if (targetPhoneObj == null) return;
+
+        // Gỡ Night1CommanderPhone trên object cũ (nếu còn sót "Phone") để chuông chỉ reo đúng trên defaultmaterial_0
+        Night1CommanderPhone[] existingPhones = FindObjectsByType<Night1CommanderPhone>(FindObjectsInactive.Include);
+        for (int i = 0; i < existingPhones.Length; i++)
+        {
+            if (existingPhones[i] != null && existingPhones[i].gameObject != targetPhoneObj)
+            {
+                Destroy(existingPhones[i]);
+            }
+        }
+
+        if (targetPhoneObj.GetComponent<Night1CommanderPhone>() == null)
+        {
+            targetPhoneObj.AddComponent<Night1CommanderPhone>();
+            Debug.Log($"[NPCInspectionManager] Đã tự động gắn Night1CommanderPhone lên '{targetPhoneObj.name}' (trong table commander)!");
+        }
+    }
+
+    private static bool HasAncestorMatching(Transform t, string keyword)
+    {
+        Transform cur = t != null ? t.parent : null;
+        string kw = keyword.ToLowerInvariant();
+        while (cur != null)
+        {
+            string n = cur.name.ToLowerInvariant();
+            if (n.Contains(kw)) return true;
+            cur = cur.parent;
+        }
+        return false;
     }
 
     /// <summary>

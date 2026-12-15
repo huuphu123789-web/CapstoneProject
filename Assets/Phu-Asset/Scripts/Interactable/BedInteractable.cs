@@ -138,25 +138,49 @@ public class BedInteractable : Interactable
     }
 
     /// <summary>
-    /// Tự động tìm điểm 'SleepBedPoint' trong 'SleepBed' -> đảm bảo có BoxCollider + BedInteractable để Player nhìn vào bấm [E] đi ngủ!
+    /// Tự động tìm điểm 'NewSleepBedPoint' (ưu tiên cao nhất, fallback sang 'SleepBedPoint')
+    /// -> đảm bảo có BoxCollider + BedInteractable để Player nhìn vào bấm [E] đi ngủ!
     /// </summary>
     private static void EnsureSleepBedPointSetup(Scene scene)
     {
         string lower = scene.name.ToLowerInvariant();
-        if (string.IsNullOrEmpty(lower) || lower.Contains("menu") || lower.Contains("loading")) return;
+        if (string.IsNullOrEmpty(lower) || lower.Contains("menu") || lower.Contains("loading") ||
+            lower.Contains("goodend") || lower.Contains("badend")) return;
 
         Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Include);
-        Transform sleepPoint = null;
+        Transform newSleepPoint = null;
+        Transform legacySleepPoint = null;
+
         for (int i = 0; i < all.Length; i++)
         {
-            if (all[i] != null && all[i].name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
+            if (all[i] == null) continue;
+            if (all[i].name.Equals("NewSleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
             {
-                sleepPoint = all[i];
+                newSleepPoint = all[i];
                 break;
+            }
+            if (legacySleepPoint == null && all[i].name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
+            {
+                legacySleepPoint = all[i];
             }
         }
 
+        Transform sleepPoint = newSleepPoint != null ? newSleepPoint : legacySleepPoint;
         if (sleepPoint == null) return;
+
+        // Nếu đã chuyển sang NewSleepBedPoint -> tắt BedInteractable cũ trên SleepBedPoint cũ (nếu còn) để không bị trùng chỗ ngủ
+        if (newSleepPoint != null)
+        {
+            BedInteractable[] oldBeds = FindObjectsByType<BedInteractable>(FindObjectsInactive.Include);
+            for (int i = 0; i < oldBeds.Length; i++)
+            {
+                if (oldBeds[i] != null && oldBeds[i].transform != newSleepPoint)
+                {
+                    oldBeds[i].enabled = false;
+                    oldBeds[i].promptMessage = "";
+                }
+            }
+        }
 
         // Đảm bảo có Collider để PlayerInteract bắn raycast trúng
         if (sleepPoint.GetComponent<Collider>() == null && sleepPoint.GetComponentInChildren<Collider>() == null)
@@ -171,10 +195,11 @@ public class BedInteractable : Interactable
         if (bed == null)
         {
             bed = sleepPoint.gameObject.AddComponent<BedInteractable>();
-            bed.lieDownPoint = sleepPoint;
-            bed.promptMessage = "Go to sleep";
-            Debug.Log("[BedInteractable] Đã tự động gắn BedInteractable & BoxCollider lên 'SleepBedPoint'!");
         }
+        bed.enabled = true;
+        bed.lieDownPoint = sleepPoint;
+        bed.promptMessage = "Go to sleep";
+        Debug.Log($"[BedInteractable] Đã tự động thiết lập chỗ ngủ trên '{sleepPoint.name}'!");
     }
 
     void Awake()
@@ -193,16 +218,17 @@ public class BedInteractable : Interactable
     {
         promptMessage = "Go to sleep";
 
-        // Tự động tìm hoặc tạo lieDownPoint nếu chưa gán (ưu tiên chính SleepBedPoint nếu gắn trên nó!)
+        // Tự động tìm hoặc tạo lieDownPoint nếu chưa gán (ưu tiên NewSleepBedPoint / SleepBedPoint)
         if (lieDownPoint == null)
         {
-            if (gameObject.name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
+            if (gameObject.name.Equals("NewSleepBedPoint", System.StringComparison.OrdinalIgnoreCase) ||
+                gameObject.name.Equals("SleepBedPoint", System.StringComparison.OrdinalIgnoreCase))
             {
                 lieDownPoint = transform;
             }
             else
             {
-                Transform foundPoint = transform.Find("SleepBedPoint") ?? transform.Find("LieDownPoint");
+                Transform foundPoint = transform.Find("NewSleepBedPoint") ?? transform.Find("SleepBedPoint") ?? transform.Find("LieDownPoint");
                 if (foundPoint != null)
                 {
                     lieDownPoint = foundPoint;
