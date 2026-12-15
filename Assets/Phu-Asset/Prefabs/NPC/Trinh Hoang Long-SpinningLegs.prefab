@@ -3648,7 +3648,7 @@ Transform:
   m_GameObject: {fileID: 2583779322480288076}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0, y: 0, z: 0}
+  m_LocalPosition: {x: 0.326, y: -0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -12927,19 +12927,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NPCSpinningLegsBehavior
   inspectionPoint: {fileID: 0}
   walkSpeed: 2.5
-  leftLegBone: {fileID: 3415102612395056369}
-  rightLegBone: {fileID: 5072859687602000962}
-  spinSpeed: 720
   footstepSounds:
   - {fileID: 8300000, guid: e668c580029c72941bbc6e0ff72243d7, type: 3}
   - {fileID: 8300000, guid: d43235d1d6e735e4f851c7b6ef69437c, type: 3}
   - {fileID: 8300000, guid: eeae6370bfc3bea4b92789591083cb19, type: 3}
   - {fileID: 8300000, guid: 0e5fb5bc87022be449710c704893b8e9, type: 3}
-  legSpinSound: {fileID: 8300000, guid: 0f48a262d5036ff4abe4885111a76cd4, type: 3}
   footstepInterval: 0.45
+  footstepMinDistance: 1.8
+  footstepMaxDistance: 12
+  footstepMaxVolume: 0.75
   isInspecting: 0
   animator: {fileID: 7505231916520419353}
   audioSource: {fileID: 1639497016974841478}
+  agent: {fileID: 0}
+  leftLegBone: {fileID: 3415102612395056369}
+  rightLegBone: {fileID: 5072859687602000962}
+  spinSpeed: 720
+  legSpinSound: {fileID: 8300000, guid: 0f48a262d5036ff4abe4885111a76cd4, type: 3}
 --- !u!82 &1639497016974841478
 AudioSource:
   m_ObjectHideFlags: 0

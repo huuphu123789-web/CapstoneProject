@@ -4354,6 +4354,8 @@ MonoBehaviour:
   swellDuration: 2.5
   maxSwellScale: 1.8
   explosionParticlePrefab: {fileID: 100012, guid: 3364c97de68d3a147af572d1c71c6455, type: 3}
+  timerBeepSound: {fileID: 0}
+  beepMaxDistance: 28
   swellSound: {fileID: 8300000, guid: fdb74307753d34888af4e91c8b68d832, type: 3}
   explosionSound: {fileID: 8300000, guid: 8524588a69a4f3e40bb597b6221138f1, type: 3}
   hasExploded: 0
