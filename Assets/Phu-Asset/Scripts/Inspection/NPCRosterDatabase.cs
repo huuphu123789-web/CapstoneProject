@@ -76,7 +76,7 @@ public class NPCRosterDatabase : ScriptableObject
             if (prefab == null || existing.Contains(prefab)) continue;
 
             string lowerName = prefab.name.ToLowerInvariant();
-            if (lowerName.Contains("inspectionzone")) continue;
+            if (lowerName.Contains("inspectionzone") || lowerName.Contains("guardsolider") || lowerName.Contains("guardsoldier")) continue;
 
             bool isMutant = DetermineIsMutantPrefab(prefab, path);
             NPCInspectionProfile profile = new NPCInspectionProfile

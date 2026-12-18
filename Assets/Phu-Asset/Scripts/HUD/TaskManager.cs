@@ -125,6 +125,24 @@ public class TaskManager : MonoBehaviour
                      || (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused);
         if (isPaused) return;
 
+        // Phím tắt K: Bỏ qua nhanh cuộc gọi Chỉ Huy + tự nhận Đèn pin (tiện test trên Mac không cần Fn+F1!)
+        bool quickSkipIntro = Input.GetKeyDown(KeyCode.K);
+        if (!quickSkipIntro)
+        {
+            try
+            {
+                var kb = Keyboard.current;
+                if (kb != null && kb.kKey.wasPressedThisFrame)
+                    quickSkipIntro = true;
+            }
+            catch { }
+        }
+        if (quickSkipIntro && !KeybindManager.IsRebinding)
+        {
+            SkipPhoneAndGetFlashlight();
+            return;
+        }
+
         // Phím tắt F1 (đã gỡ phím G để dành riêng cho phím tắt Good Ending):
         bool skipPressed = Input.GetKeyDown(KeyCode.F1);
 
@@ -271,6 +289,59 @@ public class TaskManager : MonoBehaviour
     /// Phím tắt Test: Hoàn thành ngay các nhiệm vụ mở đầu (Trang bị súng/đèn, Tuần tra hàng rào, Kiểm tra máy phát điện)
     /// và mở khóa ngay nhiệm vụ Kiểm tra cổng gác (Gate Inspection).
     /// </summary>
+    /// <summary>
+    /// Phím tắt K: Bỏ qua cuộc gọi Chỉ Huy + tự lấy Đèn pin ngay lập tức để vào ca kiểm tra NPC luôn!
+    /// </summary>
+    public void SkipPhoneAndGetFlashlight()
+    {
+        // 1. Bỏ qua cuộc gọi Chỉ Huy nếu đang reo hoặc đang nghe
+        if (Night1CommanderPhone.Instance != null)
+        {
+            Night1CommanderPhone.Instance.SkipCallImmediately();
+        }
+
+        // 2. Trang bị Đèn pin ngay (mặc định tắt, nhấn F để bật/tắt)
+        hasFlashlight = true;
+        EquipmentPickup.MarkFlashlightPickedUpByShortcut();
+
+        FlashlightController fController = GetComponent<FlashlightController>()
+                                        ?? GetComponentInChildren<FlashlightController>(true);
+        if (fController == null)
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player != null) fController = player.GetComponentInChildren<FlashlightController>(true);
+        }
+        if (fController == null) fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
+        if (fController != null)
+        {
+            fController.EquipFlashlight(turnOnImmediately: false);
+        }
+
+        // 3. Ẩn model đèn pin trong ngăn kéo/tủ để không còn nhặt trùng
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            if (pickups[i] != null && pickups[i].equipmentType == EquipmentPickupType.Flashlight)
+            {
+                pickups[i].gameObject.SetActive(false);
+            }
+        }
+
+        // 4. Cập nhật HUD & bắt đầu ca kiểm tra NPC luôn (nếu chưa bắt đầu)
+        if (PlayerHUDManager.instance != null)
+        {
+            PlayerHUDManager.instance.UpdateFlashlightUI();
+            PlayerHUDManager.instance.UpdateControlsHintUI();
+        }
+
+        if (NPCInspectionManager.instance != null && !NPCInspectionManager.instance.isInspectionActive)
+        {
+            NPCInspectionManager.instance.StartGateInspection();
+        }
+
+        Debug.Log("[TaskManager] >>> PHÍM TẮT [K]: Đã bỏ qua cuộc gọi Chỉ Huy, nhận Đèn pin và vào thẳng ca kiểm tra NPC!");
+    }
+
     public void SkipToGateInspection(bool teleport = false)
     {
         Debug.Log("[TaskManager] >>> KÍCH HOẠT PHÍM TẮT: Hoàn thành các việc ban đầu -> Nhảy sang nhiệm vụ Kiểm Soát Bốt Gác!");

@@ -118,7 +118,7 @@ Material:
     - _AO: 0.2
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 1
-    - _AlphaToMask: 0
+    - _AlphaToMask: 1
     - _BaseLight: 0.532
     - _BillboardKwToggle: 0
     - _BillboardShadowFade: 0.5

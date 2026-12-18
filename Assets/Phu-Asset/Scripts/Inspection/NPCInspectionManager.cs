@@ -27,11 +27,19 @@ public class NPCInspectionProfile
 
     public void EnsureBiometricsGenerated()
     {
-        if (!autoGenerateBiometrics) return;
+        // Kể cả khi NPCRosterDatabase.asset cũ chưa lưu field autoGenerateBiometrics (nên bị mặc định false & chỉ số = 0),
+        // vẫn tự sinh chỉ số sinh trắc học thật nếu bodyTemperature và heartRateBpm đều đang bằng 0!
+        bool hasManualValues = bodyTemperature > 1f || heartRateBpm > 1f || radiationLevel > 0.01f;
+        if (!autoGenerateBiometrics && hasManualValues) return;
 
-        if (!isMutant)
+        // NPC DogBark (Le Van Dat): 3 chỉ số sinh trắc học luôn bình thường như người thật để đánh lừa người chơi
+        // -> chỉ có chú chó sủa dữ dội mới phát hiện ra nó là đột biến!
+        bool isDogBarkNPC = (npcPrefab != null && npcPrefab.GetComponentInChildren<NPCDogBarkBehavior>(true) != null)
+                         || (!string.IsNullOrEmpty(npcName) && (npcName.ToLowerInvariant().Contains("dogbark") || npcName.ToLowerInvariant().Contains("le van dat")));
+
+        if (!isMutant || isDogBarkNPC)
         {
-            // Người bình thường: cả 3 chỉ số luôn nằm trong ngưỡng an toàn
+            // Người bình thường (hoặc DogBark ngụy trang): cả 3 chỉ số luôn nằm trong ngưỡng an toàn
             bodyTemperature = Mathf.Round(UnityEngine.Random.Range(36.3f, 37.2f) * 10f) / 10f;
             radiationLevel = Mathf.Round(UnityEngine.Random.Range(0.05f, 0.35f) * 100f) / 100f;
             heartRateBpm = Mathf.Round(UnityEngine.Random.Range(64f, 90f));
@@ -358,9 +366,8 @@ public class NPCInspectionManager : MonoBehaviour
 
         bool noTaskManager = (TaskManager.instance == null && FindAnyObjectByType<TaskManager>() == null);
         bool hasNight1Phone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
-        bool hasEquipmentPickups = HasPickupTypeInScene(EquipmentPickupType.Gun)
-                                || HasPickupTypeInScene(EquipmentPickupType.Flashlight)
-                                || HasPickupTypeInScene(EquipmentPickupType.Ammo);
+        bool hasEquipmentPickups = HasPickupTypeInScene(EquipmentPickupType.Flashlight)
+                                || (!PlayerGun.DisableGunSystem && (HasPickupTypeInScene(EquipmentPickupType.Gun) || HasPickupTypeInScene(EquipmentPickupType.Ammo)));
         bool hasReportSoldier = (ReportSoldierInteractable.Instance != null && ReportSoldierInteractable.Instance.startInspectionAfterReport);
 
         // Nếu load lại từ Continue và trước đó đã xong đoạn mở đầu (nghe điện thoại + cutscene xe) -> vào thẳng ca trực kiểm tra NPC!
@@ -460,9 +467,9 @@ public class NPCInspectionManager : MonoBehaviour
     {
         bool requirePhone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
         bool requireReport = (ReportSoldierInteractable.Instance != null) && ReportSoldierInteractable.Instance.startInspectionAfterReport;
-        bool requireGun = HasPickupTypeInScene(EquipmentPickupType.Gun);
+        bool requireGun = !PlayerGun.DisableGunSystem && HasPickupTypeInScene(EquipmentPickupType.Gun);
         bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
-        bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
+        bool requireAmmo = !PlayerGun.DisableGunSystem && HasPickupTypeInScene(EquipmentPickupType.Ammo);
 
         bool phoneDone = !requirePhone || Night1CommanderPhone.Instance.HasCompletedCall;
         bool reportDone = !requireReport || ReportSoldierInteractable.Instance.HasReceivedReport;
@@ -477,9 +484,9 @@ public class NPCInspectionManager : MonoBehaviour
     {
         bool requirePhone = (Night1CommanderPhone.Instance != null) && IsNight1SceneName();
         bool requireReport = (ReportSoldierInteractable.Instance != null) && ReportSoldierInteractable.Instance.startInspectionAfterReport;
-        bool requireGun = HasPickupTypeInScene(EquipmentPickupType.Gun);
+        bool requireGun = !PlayerGun.DisableGunSystem && HasPickupTypeInScene(EquipmentPickupType.Gun);
         bool requireFlashlight = HasPickupTypeInScene(EquipmentPickupType.Flashlight);
-        bool requireAmmo = HasPickupTypeInScene(EquipmentPickupType.Ammo);
+        bool requireAmmo = !PlayerGun.DisableGunSystem && HasPickupTypeInScene(EquipmentPickupType.Ammo);
 
         Debug.Log($"[NPCInspectionManager] Đang chờ chuẩn bị đầu ca: " +
                   $"{(requirePhone ? "Điện thoại + " : "")}" +
@@ -1230,6 +1237,7 @@ public class NPCInspectionManager : MonoBehaviour
         // Dừng hội thoại của NPC trước
         StopDefenseDialogueLoop();
         HideDialogue();
+        GuardSoldierController.CommandAllReturnToPost();
 
         if (InspectionDeskInteractable.instance != null)
         {
@@ -1478,6 +1486,12 @@ public class NPCInspectionManager : MonoBehaviour
         Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
         if (anim != null) anim.SetBool("isWalk", false);
 
+        // Ra lệnh 2 lính gác (GuardSolider) chạy tới dí súng vào đầu NPC vừa tới điểm kiểm tra
+        if (currentNPCObject != null)
+        {
+            GuardSoldierController.CommandAllAimAtNPC(currentNPCObject.transform);
+        }
+
         // Quay mặt về phía người chơi hoặc bốt gác
         if (currentNPCObject != null)
         {
@@ -1509,9 +1523,10 @@ public class NPCInspectionManager : MonoBehaviour
         if (currentProfile != null)
         {
             currentProfile.EnsureBiometricsGenerated();
-            if (ControlPanelBiometricsDisplay.Instance != null)
+            ControlPanelBiometricsDisplay bio = ControlPanelBiometricsDisplay.GetOrFindInstance();
+            if (bio != null)
             {
-                ControlPanelBiometricsDisplay.Instance.ShowNPCBiometrics(currentProfile);
+                bio.ShowNPCBiometrics(currentProfile);
             }
         }
 
@@ -1581,6 +1596,9 @@ public class NPCInspectionManager : MonoBehaviour
         hasDecisionBeenMade = true;
         RecordNPCDecisionCompleted();
 
+        // Approve -> 2 lính gác hạ súng, quát cho đi qua và chạy về vị trí canh gác
+        GuardSoldierController.CommandAllReturnToPost(isApproved: true);
+
         StopDefenseDialogueLoop();
         AudioClip voice = (currentProfile != null && !IsBoomerProfile(currentProfile)) ? currentProfile.GetEffectiveApproveClip() : null;
         string approveText = (currentProfile != null && !string.IsNullOrEmpty(currentProfile.dialogueOnApproved))
@@ -1634,9 +1652,9 @@ public class NPCInspectionManager : MonoBehaviour
     {
         if (hasDecisionBeenMade || !isCurrentNPCAtDesk) return;
 
-        // KIỂM TRA NPC GLITCH: Bấm Deny không đuổi được -> phải rút súng ra mới chịu bỏ chạy!
+        // KIỂM TRA NPC GLITCH: Chỉ yêu cầu rút súng nếu hệ thống súng còn bật (khi đã bỏ súng -> bấm Deny sẽ đuổi đi bình thường!)
         NPCWeirdBehaviors glitch = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCWeirdBehaviors>() : null;
-        if (glitch != null && glitch.isAnomaly && glitch.requireGunToFlee)
+        if (!PlayerGun.DisableGunSystem && glitch != null && glitch.isAnomaly && glitch.requireGunToFlee)
         {
             bool isGunDrawn = NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
 
@@ -1708,11 +1726,11 @@ public class NPCInspectionManager : MonoBehaviour
             return;
         }
 
-        // KIỂM TRA NPC LƠ LỬNG (FLOATING): KHI BẤM TỪ CHỐI -> BAY VÒNG VÒNG RỒI BAY THẲNG LÊN TRỜI BIẾN MẤT
+        // KIỂM TRA NPC LƠ LỬNG (FLOATING): KHI BẤM EXECUTE -> BAY LÊN TRỜI -> GUARDLAUNCHER BẮN TÊN LỬA PHÁT NỔ!
         NPCFloatingBehavior floating = currentNPCObject != null ? currentNPCObject.GetComponentInChildren<NPCFloatingBehavior>() : null;
         if (floating != null)
         {
-            Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã từ chối NPC Floating -> Bay lơ lửng vòng vòng rồi bay lên trời biến mất!");
+            Debug.Log("[NPCInspectionManager] CHUẨN XÁC: Đã Execute NPC Floating -> Bay lên trời và GuardLauncher khai hỏa Bazooka!");
             GameOutcomeManager.Instance.RecordMutantBlocked();
             ShowDialogue(currentProfile != null ? currentProfile.npcName : "Floating Mutant", denyText, dur, voice);
             if (correctDecisionChime != null && AudioManager.instance != null)
@@ -1723,14 +1741,70 @@ public class NPCInspectionManager : MonoBehaviour
             {
                 InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
             }
-
-            floating.TriggerDenyFlyAway(() =>
+            if (ControlPanelBiometricsDisplay.Instance != null)
             {
-                if (currentNPCObject != null)
+                ControlPanelBiometricsDisplay.Instance.ClearReadings();
+            }
+
+            GameObject floatingRootObj = currentNPCObject;
+            bool floatingHandled = false;
+            System.Action finishFloating = () =>
+            {
+                if (floatingHandled) return;
+                floatingHandled = true;
+                GuardSoldierController.CommandAllReturnToPost();
+                if (floatingRootObj != null)
                 {
-                    Destroy(currentNPCObject);
+                    Destroy(floatingRootObj);
                 }
                 SpawnNextNPC();
+            };
+
+            // Cho NPC Floating bay lơ lửng lên không trung
+            floating.TriggerDenyFlyAway(finishFloating);
+
+            // Ra lệnh cho GuardLauncher ngắm theo, bắn tên lửa đuổi và nổ tung NPC Floating trên không!
+            GuardLauncherController.TryFireAtFloatingNPC(floating, finishFloating);
+            return;
+        }
+
+        if (GuardSoldierController.HasActiveGuards())
+        {
+            bool executedMutant = (currentProfile != null && currentProfile.isMutant) || (dogBark != null && dogBark.isMutant);
+            GameObject targetNPC = currentNPCObject;
+
+            if (InspectionDeskInteractable.instance != null)
+            {
+                InspectionDeskInteractable.instance.SetDocumentsAvailable(false);
+            }
+            if (ControlPanelBiometricsDisplay.Instance != null)
+            {
+                ControlPanelBiometricsDisplay.Instance.ClearReadings();
+            }
+
+            if (executedMutant)
+            {
+                Debug.Log("[NPCInspectionManager] EXECUTE: 2 lính gác xử bắn thành công sinh vật đột biến!");
+                GameOutcomeManager.Instance.RecordMutantBlocked();
+                ShowDialogue(currentProfile != null ? currentProfile.npcName : "Mutant", denyText, Mathf.Min(dur, 2.2f), voice);
+                if (correctDecisionChime != null && AudioManager.instance != null)
+                {
+                    AudioManager.instance.PlaySFX(correctDecisionChime);
+                }
+            }
+            else
+            {
+                Debug.LogWarning("[NPCInspectionManager] EXECUTE NHẦM: 2 lính gác vừa xử bắn một người dân vô tội!");
+                GameOutcomeManager.Instance.RecordInnocentKilled();
+                ShowDialogue(currentProfile != null ? currentProfile.npcName : "Citizen", denyText, Mathf.Min(dur, 2.0f), voice);
+            }
+
+            GuardSoldierController.CommandAllExecuteNPC(targetNPC, () =>
+            {
+                if (this != null && gameObject != null)
+                {
+                    StartCoroutine(NPCExecutedByGuardsRoutine(targetNPC, executedMutant));
+                }
             });
             return;
         }
@@ -1756,6 +1830,67 @@ public class NPCInspectionManager : MonoBehaviour
             ShowDialogue(currentProfile != null ? currentProfile.npcName : "Citizen", denyText, dur, voice);
             StartCoroutine(NPCDismissedRoutine());
         }
+    }
+
+    private IEnumerator NPCExecutedByGuardsRoutine(GameObject targetNPC, bool wasMutant)
+    {
+        if (targetNPC != null)
+        {
+            // Dừng mọi hành vi / chuyển động / NavMesh của NPC vừa trúng đạn
+            UnityEngine.AI.NavMeshAgent agent = targetNPC.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent != null) agent.enabled = false;
+
+            Animator anim = targetNPC.GetComponentInChildren<Animator>();
+            if (anim != null) anim.enabled = false;
+
+            NPCBaseBehavior baseBeh = targetNPC.GetComponentInChildren<NPCBaseBehavior>();
+            if (baseBeh != null)
+            {
+                baseBeh.isInspecting = false;
+                baseBeh.enabled = false;
+            }
+
+            // Hiệu ứng ngã gục xuống đất khi trúng đạn
+            Quaternion startRot = targetNPC.transform.rotation;
+            Quaternion fallRot = startRot * Quaternion.Euler(-85f, 0f, 0f);
+            Vector3 startPos = targetNPC.transform.position;
+            Vector3 fallPos = startPos + Vector3.up * 0.12f;
+
+            float t = 0f;
+            float fallDur = 0.42f;
+            while (t < fallDur && targetNPC != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / fallDur);
+                float ease = u * u;
+                targetNPC.transform.rotation = Quaternion.Slerp(startRot, fallRot, ease);
+                targetNPC.transform.position = Vector3.Lerp(startPos, fallPos, ease);
+                yield return null;
+            }
+        }
+
+        if (!wasMutant)
+        {
+            EquipmentPickup.PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_ShotInnocent.wav",
+                "God... no... that was a real human!!",
+                "Trời ơi... đó là người thật mà!!"
+            );
+        }
+
+        yield return new WaitForSeconds(1.8f);
+
+        if (targetNPC != null)
+        {
+            Destroy(targetNPC);
+        }
+        if (currentNPCObject == targetNPC)
+        {
+            currentNPCObject = null;
+        }
+
+        HideDialogue();
+        SpawnNextNPC();
     }
 
     /// <summary>
@@ -1809,6 +1944,7 @@ public class NPCInspectionManager : MonoBehaviour
 
         StopDefenseDialogueLoop();
         HideDialogue();
+        GuardSoldierController.CommandAllReturnToPost();
 
         if (currentProfile != null && currentProfile.isMutant)
         {
@@ -1863,6 +1999,7 @@ public class NPCInspectionManager : MonoBehaviour
 
         StopDefenseDialogueLoop();
         HideDialogue();
+        GuardSoldierController.CommandAllReturnToPost();
 
         if (currentNPCObject != null)
         {

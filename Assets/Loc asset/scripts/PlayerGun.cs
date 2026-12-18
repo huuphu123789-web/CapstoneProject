@@ -104,11 +104,22 @@ public class PlayerGun : MonoBehaviour
     [Tooltip("Người chơi đã sở hữu súng chưa. Khi đã sở hữu thì có thể dùng phím 1 hoặc lăn chuột để rút/cất súng.")]
     [SerializeField] private bool hasGun = false;
 
+    /// <summary>
+    /// Tắt hoàn toàn hệ thống Súng & Đạn theo yêu cầu thiết kế (chỉ giữ lại Đèn pin).
+    /// </summary>
+    public static bool DisableGunSystem = true;
+
     public bool HasGun
     {
-        get => hasGun || _hasBeenExplicitlyDrawn || (TaskManager.instance != null && TaskManager.instance.hasGun);
+        get => !DisableGunSystem && (hasGun || _hasBeenExplicitlyDrawn || (TaskManager.instance != null && TaskManager.instance.hasGun));
         set
         {
+            if (DisableGunSystem)
+            {
+                hasGun = false;
+                _hasBeenExplicitlyDrawn = false;
+                return;
+            }
             hasGun = value;
             _hasBeenExplicitlyDrawn = value;
         }
@@ -507,6 +518,12 @@ public class PlayerGun : MonoBehaviour
 
     private void Update()
     {
+        if (DisableGunSystem)
+        {
+            if (!_isHolstered) HolsterGun();
+            return;
+        }
+
         // Đảm bảo chỉ duy nhất 1 khẩu PlayerGun chính (Instance) nhận phím bấm & bắn súng,
         // tránh trường hợp có 2 khẩu súng cùng tồn tại gây ra 3 trạng thái (0 đạn / có đạn / tắt súng)
         if (Instance == null)
@@ -630,6 +647,7 @@ public class PlayerGun : MonoBehaviour
     /// </summary>
     public void ToggleGun()
     {
+        if (DisableGunSystem) return;
         if (_lastToggleFrame == Time.frameCount) return;
         if (Time.unscaledTime < _nextToggleTime) return;
 
@@ -884,6 +902,12 @@ public class PlayerGun : MonoBehaviour
     /// </summary>
     public void DrawGun()
     {
+        if (DisableGunSystem)
+        {
+            HolsterGun();
+            return;
+        }
+
         // Nếu có nhiều hơn 1 PlayerGun trong Scene, luôn chỉ rút khẩu súng chính (Instance)
         if (Instance != null && Instance != this)
         {

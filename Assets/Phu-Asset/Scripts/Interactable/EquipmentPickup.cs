@@ -44,6 +44,12 @@ public class EquipmentPickup : Interactable
     public static bool HasPickedUpAmmo { get; private set; }
     private static bool hasSpokenReadyLine = false;
 
+    public static void MarkFlashlightPickedUpByShortcut()
+    {
+        HasPickedUpFlashlight = true;
+        hasSpokenReadyLine = true;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void ResetPickupTracking()
     {
@@ -111,6 +117,13 @@ public class EquipmentPickup : Interactable
 
     void Awake()
     {
+        // Đã bỏ hệ thống Súng & Đạn -> tự ẩn toàn bộ vật phẩm Gun / Ammo trong Scene
+        if (PlayerGun.DisableGunSystem && (equipmentType == EquipmentPickupType.Gun || equipmentType == EquipmentPickupType.Ammo))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         // 1. Tự động kiểm tra và gắn BoxCollider khớp chuẩn xác với Renderers (kể cả khi mesh bị lệch pivot con)
         BoxCollider box = GetComponent<BoxCollider>();
         if (box == null)
@@ -385,8 +398,24 @@ public class EquipmentPickup : Interactable
 
     private void TrySpeakEquipmentProgressionLine()
     {
-        bool hasGunNow = HasPickedUpGun || (TaskManager.instance != null && TaskManager.instance.hasGun);
         bool hasFlashNow = HasPickedUpFlashlight || (TaskManager.instance != null && TaskManager.instance.hasFlashlight);
+
+        if (PlayerGun.DisableGunSystem)
+        {
+            // Chế độ không dùng súng/đạn: chỉ cần lấy xong Đèn pin là sẵn sàng vào ca trực
+            if (hasFlashNow && !hasSpokenReadyLine)
+            {
+                hasSpokenReadyLine = true;
+                PlayPlayerSelfLine(
+                    "Assets/Phu-Asset/Audio/PlayerVoice/Player_ReadyForShift.wav",
+                    "Got the flashlight. Alright... let's start the shift.",
+                    "Có đèn pin rồi. Được rồi... bắt đầu ca trực thôi."
+                );
+            }
+            return;
+        }
+
+        bool hasGunNow = HasPickedUpGun || (TaskManager.instance != null && TaskManager.instance.hasGun);
         PlayerGun gun = PlayerGun.GetPlayerGun();
         bool hasAmmoNow = HasPickedUpAmmo || PlayerGun.storedAmmo > 0 || (gun != null && gun.CurrentAmmo > 0);
 
@@ -396,8 +425,8 @@ public class EquipmentPickup : Interactable
             hasSpokenReadyLine = true;
             PlayPlayerSelfLine(
                 "Assets/Phu-Asset/Audio/PlayerVoice/Player_ReadyForShift.wav",
-                "Locked and loaded. Alright... let's start the shift.",
-                "Lên đạn xong rồi. Được rồi... bắt đầu ca trực thôi."
+                "Got the flashlight. Alright... let's start the shift.",
+                "Có đèn pin rồi. Được rồi... bắt đầu ca trực thôi."
             );
         }
     }

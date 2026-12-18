@@ -158,6 +158,7 @@ public class PlayerHUDManager : MonoBehaviour
 
     private void HandleWeaponInput()
     {
+        if (PlayerGun.DisableGunSystem) return;
         if (PlayerGun.LastInputHandledFrame == Time.frameCount) return;
         if (Time.unscaledTime < _nextWeaponInputTime) return;
 
@@ -448,6 +449,11 @@ public class PlayerHUDManager : MonoBehaviour
     // ===== AMMO UI (Hiển thị số đạn ở góc dưới phải) =====
     public void UpdateAmmoUI(int current, int max)
     {
+        if (PlayerGun.DisableGunSystem)
+        {
+            if (ammoText != null) ammoText.gameObject.SetActive(false);
+            return;
+        }
         EnsureAmmoUI();
         if (ammoText == null) return;
 
@@ -721,10 +727,12 @@ public class PlayerHUDManager : MonoBehaviour
         }
 
         // NẾU ĐANG CHĨA / NHÌN VÀO VẬT THỂ TƯƠNG TÁC:
-        // Ẩn chấm tâm đi theo yêu cầu, nhường chỗ cho dòng thông báo [E] nằm bên trái
+        // Giữ nguyên chấm tâm (phóng to nhẹ + đổi màu tương tác) song song với dòng prompt [E]
         if (playerInteract != null && playerInteract.isLookingAtInteractable)
         {
-            if (crosshairDot.gameObject.activeSelf) crosshairDot.gameObject.SetActive(false);
+            if (!crosshairDot.gameObject.activeSelf) crosshairDot.gameObject.SetActive(true);
+            crosshairDot.color = interactDotColor;
+            crosshairDot.rectTransform.sizeDelta = new Vector2(interactDotSize, interactDotSize);
             return;
         }
 

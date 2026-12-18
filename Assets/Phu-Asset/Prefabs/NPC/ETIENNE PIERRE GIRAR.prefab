@@ -8000,9 +8000,12 @@ MonoBehaviour:
   dutchHoldDuration: 7
   dutchRecoverDuration: 2
   secondThrowIntensityMultiplier: 1.65
+  secondThrowRunBackJoltScale: 0.35
   screamShriekSound: {fileID: 8300000, guid: 5d0f19e894ac5c54fa2840ed1f23c394, type: 3}
   radioStaticSound: {fileID: 8300000, guid: 6303796f76424da41adaee2a629b1e3e, type: 3}
   earRingingSound: {fileID: 8300000, guid: 7cb5c5322756dee4f8f73d470b349769, type: 3}
+  runBackLoopSound: {fileID: 8300000, guid: e1331e1dd3065c14e9a4b997f9ef2c09, type: 3}
+  runBackLoopVolume: 0.85
   isScreaming: 0
 --- !u!1 &7133331990614392462
 GameObject:

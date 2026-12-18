@@ -157,13 +157,18 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
 
         if (!requireEquipmentPrepared) return true;
 
-        bool hasGun = EquipmentPickup.HasPickedUpGun
-                   || (TaskManager.instance != null && TaskManager.instance.hasGun)
-                   || NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
-
         bool hasFlashlight = !HasPickupInScene(EquipmentPickupType.Flashlight)
                           || EquipmentPickup.HasPickedUpFlashlight
                           || (TaskManager.instance != null && TaskManager.instance.hasFlashlight);
+
+        if (PlayerGun.DisableGunSystem)
+        {
+            return hasFlashlight;
+        }
+
+        bool hasGun = EquipmentPickup.HasPickedUpGun
+                   || (TaskManager.instance != null && TaskManager.instance.hasGun)
+                   || NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
 
         bool hasAmmo = !HasPickupInScene(EquipmentPickupType.Ammo)
                     || EquipmentPickup.HasPickedUpAmmo

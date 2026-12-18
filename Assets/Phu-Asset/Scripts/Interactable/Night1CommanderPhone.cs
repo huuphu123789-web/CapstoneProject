@@ -48,12 +48,12 @@ public class Night1CommanderPhone : Interactable
     public string speakerNameVI = "Chỉ Huy";
     public CommanderLine[] commanderLines;
 
-    [Header("=== CÂU TỰ NHỦ CỦA PLAYER SAU KHI CÚP MÁY (NHẮC LẤY SÚNG) ===")]
+    [Header("=== CÂU TỰ NHỦ CỦA PLAYER SAU KHI CÚP MÁY (NHẮC LẤY ĐÈN PIN) ===")]
     public bool playPlayerAfterCallLine = true;
     public string playerSpeakerNameEN = "Officer";
     public string playerSpeakerNameVI = "Sĩ Quan";
-    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... I'd better head over to the armory and grab my gear before the shift starts.";
-    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... Mình nên qua kho vũ khí lấy trang bị trước khi ca trực bắt đầu.";
+    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... I'd better go grab my flashlight before the shift starts.";
+    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... Mình nên đi lấy đèn pin trước khi ca trực bắt đầu.";
     public AudioClip playerAfterCallClip;
     public float playerLineDelayAfterHangup = 0.55f;
 
@@ -68,6 +68,30 @@ public class Night1CommanderPhone : Interactable
 
     public bool HasCompletedCall => hasCompletedCall;
     public bool IsCallInProgress => isCallInProgress;
+
+    /// <summary>
+    /// Bỏ qua ngay lập tức cuộc gọi Chỉ Huy (dùng cho phím tắt test K / F1).
+    /// </summary>
+    public void SkipCallImmediately()
+    {
+        StopAllCoroutines();
+        isRinging = false;
+        isCallInProgress = false;
+        hasCompletedCall = true;
+        promptMessage = "";
+
+        if (ringAudioSource != null && ringAudioSource.isPlaying) ringAudioSource.Stop();
+        if (voiceAudioSource != null && voiceAudioSource.isPlaying) voiceAudioSource.Stop();
+
+        transform.localPosition = originalLocalPos;
+        transform.localRotation = originalLocalRot;
+
+        if (NPCInspectionManager.instance != null)
+        {
+            NPCInspectionManager.instance.HideDialogue();
+        }
+        Debug.Log("[Night1CommanderPhone] Đã bỏ qua nhanh cuộc gọi Chỉ Huy!");
+    }
 
     private const string AUDIO_FOLDER = "Assets/Phu-Asset/Audio/CommanderPhone/";
 
