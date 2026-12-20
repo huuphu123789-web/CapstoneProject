@@ -79,12 +79,27 @@ public class NPCRosterDatabase : ScriptableObject
             if (lowerName.Contains("inspectionzone") || lowerName.Contains("guardsolider") || lowerName.Contains("guardsoldier")) continue;
 
             bool isMutant = DetermineIsMutantPrefab(prefab, path);
+            string displayName = CleanDisplayName(prefab.name);
+            Texture2D cccdTex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Phu-Asset/Textures/PaperCheck/CCCD/{prefab.name}.png");
+            Texture2D surrenderTex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Phu-Asset/Textures/PaperCheck/SurrenderConfirm/{prefab.name}.png");
+
             NPCInspectionProfile profile = new NPCInspectionProfile
             {
-                npcName = CleanDisplayName(prefab.name),
+                npcName = displayName,
                 isMutant = isMutant,
-                npcPrefab = prefab
+                npcPrefab = prefab,
+                cccdTexture = cccdTex,
+                surrenderConfirmTexture = surrenderTex
             };
+
+            // Nhóm PaperCheck làm giả giấy tờ: giữ 3 chỉ số sinh trắc học BÌNH THƯỜNG để người chơi phải soi giấy tờ mới phát hiện được!
+            if (isMutant && path.IndexOf("PaperCheck", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                profile.autoGenerateBiometrics = false;
+                profile.bodyTemperature = Mathf.Round(UnityEngine.Random.Range(36.4f, 37.1f) * 10f) / 10f;
+                profile.radiationLevel = Mathf.Round(UnityEngine.Random.Range(0.08f, 0.30f) * 100f) / 100f;
+                profile.heartRateBpm = Mathf.Round(UnityEngine.Random.Range(68f, 88f));
+            }
 
             if (isMutant)
             {
@@ -128,6 +143,16 @@ public class NPCRosterDatabase : ScriptableObject
         {
             NPCInspectionProfile npc = all[i];
             if (npc == null) continue;
+
+            // Tự động gán bộ ảnh CCCD & Surrender Confirm riêng của từng NPC (PaperCheck thật/giả + toàn bộ NPC còn lại giấy thật)
+            string fileKey = (npc.npcPrefab != null && !string.IsNullOrEmpty(npc.npcPrefab.name)) ? npc.npcPrefab.name : npc.npcName;
+            if (!string.IsNullOrEmpty(fileKey))
+            {
+                Texture2D cccd = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Phu-Asset/Textures/PaperCheck/CCCD/{fileKey}.png");
+                Texture2D surr = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Phu-Asset/Textures/PaperCheck/SurrenderConfirm/{fileKey}.png");
+                if (cccd != null) npc.cccdTexture = cccd;
+                if (surr != null) npc.surrenderConfirmTexture = surr;
+            }
 
             string fullName = NPCDialogueLibrary.NormalizeForMatch(
                 (npc.npcName ?? "") + " " + (npc.npcPrefab != null ? npc.npcPrefab.name : "")
@@ -194,6 +219,24 @@ public class NPCRosterDatabase : ScriptableObject
         string lowerName = prefab.name.ToLowerInvariant();
         if (lowerName.Contains("-normal") || lowerName.EndsWith(" normal"))
             return false;
+
+        // Nhóm PaperCheck: 9 NPC có giấy tờ giả (3 cấp độ) cần bị Execute
+        if (assetPath.IndexOf("PaperCheck", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            if (lowerName.Contains("henri delacroix") ||
+                lowerName.Contains("tran hoang nam") ||
+                lowerName.Contains("nguyen thu ha") ||
+                lowerName.Contains("lucian lefevre") ||
+                lowerName.Contains("pham quoc bao") ||
+                lowerName.Contains("isabelle fontaine") ||
+                lowerName.Contains("sebastien girard") ||
+                lowerName.Contains("oliver bennett") ||
+                lowerName.Contains("le duc minh"))
+            {
+                return true;
+            }
+            return false;
+        }
 
         // Có gắn các script hành vi đột biến
         if (prefab.GetComponentInChildren<NPCWeirdBehaviors>(true) != null ||

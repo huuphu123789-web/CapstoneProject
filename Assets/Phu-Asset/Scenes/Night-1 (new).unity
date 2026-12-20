@@ -893,12 +893,114 @@ MonoBehaviour:
   autoPopulateDefaults: 0
   useRandomNightGenerator: 1
   rosterDatabase: {fileID: 11400000, guid: 551109b4884cd4f8ebc5dab079f508e4, type: 2}
-  normalCountPerNight: 0
-  mutantCountPerNight: 1
+  normalCountPerNight: 6
+  mutantCountPerNight: 6
   guaranteedScareNPCs:
   - npcName: 
     isMutant: 1
+    npcPrefab: {fileID: 4479775500814061531, guid: 5d1c74e8a76714886a1f68ae457bfa47, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
+    npcPrefab: {fileID: 8492643546129667111, guid: 252954708ce574774aaf54eff3a2726a, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
     npcPrefab: {fileID: 2288981281749885502, guid: e7c210067f2d04e048a119d6b4042402, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
+    npcPrefab: {fileID: 7132081985556088026, guid: 5c47530bcb2c04cff95c597390802f2f, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
+    npcPrefab: {fileID: 7132081985556088026, guid: 5c47530bcb2c04cff95c597390802f2f, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
+    npcPrefab: {fileID: 5821863374533921661, guid: 4c9391de3224e46618d08c92f4a1b792, type: 3}
+    cccdTexture: {fileID: 0}
+    surrenderConfirmTexture: {fileID: 0}
+    autoGenerateBiometrics: 0
+    bodyTemperature: 0
+    radiationLevel: 0
+    heartRateBpm: 0
+    dialogueOnArrive: 
+    defenseDialogues: []
+    dialogueOnApproved: 
+    dialogueOnDenied: 
+    voiceArriveClip: {fileID: 0}
+    defenseVoiceClips: []
+    voiceApproveClip: {fileID: 0}
+    voiceDenyClip: {fileID: 0}
+  - npcName: 
+    isMutant: 1
+    npcPrefab: {fileID: 8492643546129667111, guid: 252954708ce574774aaf54eff3a2726a, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     autoGenerateBiometrics: 0

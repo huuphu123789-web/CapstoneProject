@@ -773,17 +773,30 @@ public class NPCInspectionManager : MonoBehaviour
             var npc = npcQueue[i];
             if (npc == null) continue;
 
+            string rawName = (npc.npcPrefab != null && !string.IsNullOrEmpty(npc.npcPrefab.name))
+                ? npc.npcPrefab.name.Trim()
+                : (npc.npcName ?? "").Trim();
+            string cleanName = (npc.npcName ?? "").Trim();
             string lowerName = (npc.npcName ?? "").ToLowerInvariant();
             if (npc.npcPrefab != null) lowerName += " " + npc.npcPrefab.name.ToLowerInvariant();
 
             if (npc.cccdTexture == null)
             {
-                if (lowerName.Contains("victor"))
-                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Victor Jean Mercier.png");
-                else if (lowerName.Contains("trinh hoang long"))
-                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Trinh Hoang Long.png");
-                else if (lowerName.Contains("etienne"))
-                    npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/ETIENNE PIERRE GIRAR.png");
+                // Ưu tiên nạp bộ CCCD riêng trong Assets/Phu-Asset/Textures/PaperCheck/CCCD/
+                if (!string.IsNullOrEmpty(rawName))
+                    npc.cccdTexture = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/CCCD/{rawName}.png");
+                if (npc.cccdTexture == null && !string.IsNullOrEmpty(cleanName) && cleanName != rawName)
+                    npc.cccdTexture = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/CCCD/{cleanName}.png");
+
+                if (npc.cccdTexture == null)
+                {
+                    if (lowerName.Contains("victor"))
+                        npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Victor Jean Mercier.png");
+                    else if (lowerName.Contains("trinh hoang long"))
+                        npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/Trinh Hoang Long.png");
+                    else if (lowerName.Contains("etienne"))
+                        npc.cccdTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/CCQN/ETIENNE PIERRE GIRAR.png");
+                }
 
                 if (npc.cccdTexture == null)
                     npc.cccdTexture = LoadTextureFromPath(fallbackCccds[i % fallbackCccds.Length]);
@@ -791,10 +804,19 @@ public class NPCInspectionManager : MonoBehaviour
 
             if (npc.surrenderConfirmTexture == null)
             {
-                if (lowerName.Contains("victor"))
-                    npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/Surrender Confirm/Victor Jean Mercier.png");
-                else if (lowerName.Contains("tran quoc hung"))
-                    npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/pass key/giay_thong_hanh_trần_quốc_hùng.png");
+                // Ưu tiên nạp bộ Surrender Confirm riêng trong Assets/Phu-Asset/Textures/PaperCheck/SurrenderConfirm/
+                if (!string.IsNullOrEmpty(rawName))
+                    npc.surrenderConfirmTexture = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/SurrenderConfirm/{rawName}.png");
+                if (npc.surrenderConfirmTexture == null && !string.IsNullOrEmpty(cleanName) && cleanName != rawName)
+                    npc.surrenderConfirmTexture = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/SurrenderConfirm/{cleanName}.png");
+
+                if (npc.surrenderConfirmTexture == null)
+                {
+                    if (lowerName.Contains("victor"))
+                        npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/Surrender Confirm/Victor Jean Mercier.png");
+                    else if (lowerName.Contains("tran quoc hung"))
+                        npc.surrenderConfirmTexture = LoadTextureFromPath("Assets/Loc asset/sprites/CCCD/pass key/giay_thong_hanh_trần_quốc_hùng.png");
+                }
 
                 if (npc.surrenderConfirmTexture == null)
                     npc.surrenderConfirmTexture = LoadTextureFromPath(fallbackSurrenders[i % fallbackSurrenders.Length]);
