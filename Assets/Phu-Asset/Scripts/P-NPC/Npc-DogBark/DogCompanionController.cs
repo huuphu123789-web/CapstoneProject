@@ -446,17 +446,27 @@ public class DogCompanionController : MonoBehaviour
         PlayDogAnim(!runWhilePatrolling, runWhilePatrolling, false);
     }
 
+    private float obstacleCheckTimer = 0f;
+    private readonly RaycastHit[] obstacleHitBuffer = new RaycastHit[16];
+
     private void UpdatePatrolMove()
     {
-        // Chống đi xuyên tường (kể cả khi NavMesh chỉ bake riêng Terrain layer Ground):
-        // Nếu phía trước mặt chó có tường/hàng rào/nhà chắn ngang <= 1.15m -> dừng tức thì và đổi hướng tuần tra khác!
-        if (IsMovementAnimPlaying() && HasSolidObstacleAhead(1.15f))
+        // Chống đi xuyên tường (giãn nhịp 0.12s/lần + dùng SphereCastNonAlloc 0 byte rác GC):
+        if (IsMovementAnimPlaying())
         {
-            currentState = DogState.PatrolIdle;
-            idleTimer = Random.Range(0.35f, 0.85f);
-            StopMovement();
-            PlayDogAnim(false, false, false);
-            return;
+            obstacleCheckTimer -= Time.deltaTime;
+            if (obstacleCheckTimer <= 0f)
+            {
+                obstacleCheckTimer = 0.12f;
+                if (HasSolidObstacleAhead(1.15f))
+                {
+                    currentState = DogState.PatrolIdle;
+                    idleTimer = Random.Range(0.35f, 0.85f);
+                    StopMovement();
+                    PlayDogAnim(false, false, false);
+                    return;
+                }
+            }
         }
 
         float speed = runWhilePatrolling ? runSpeed * 0.75f : walkSpeed;
@@ -491,12 +501,12 @@ public class DogCompanionController : MonoBehaviour
         float dist = delta.magnitude;
         if (dist < 0.25f) return false;
 
-        RaycastHit[] hits = Physics.SphereCastAll(start, 0.28f, delta / dist, dist, ~0, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < hits.Length; i++)
+        int hitCount = Physics.SphereCastNonAlloc(start, 0.28f, delta / dist, obstacleHitBuffer, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hitCount; i++)
         {
             // Bỏ qua mặt sàn/đồi dốc thoai thoải (normal.y > 0.65), chỉ chặn tường/hàng rào/nhà dựng đứng
-            if (hits[i].normal.y > 0.65f) continue;
-            if (IsSolidObstacleCollider(hits[i].collider))
+            if (obstacleHitBuffer[i].normal.y > 0.65f) continue;
+            if (IsSolidObstacleCollider(obstacleHitBuffer[i].collider))
             {
                 return true;
             }
@@ -514,11 +524,11 @@ public class DogCompanionController : MonoBehaviour
         moveDir.Normalize();
 
         Vector3 origin = transform.position + Vector3.up * 0.6f;
-        RaycastHit[] hits = Physics.SphereCastAll(origin, 0.28f, moveDir, checkDistance, ~0, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < hits.Length; i++)
+        int hitCount = Physics.SphereCastNonAlloc(origin, 0.28f, moveDir, obstacleHitBuffer, checkDistance, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hitCount; i++)
         {
-            if (hits[i].normal.y > 0.65f) continue;
-            if (IsSolidObstacleCollider(hits[i].collider))
+            if (obstacleHitBuffer[i].normal.y > 0.65f) continue;
+            if (IsSolidObstacleCollider(obstacleHitBuffer[i].collider))
             {
                 return true;
             }

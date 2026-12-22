@@ -7316,6 +7316,7 @@ GameObject:
   - component: {fileID: 218404947385495466}
   - component: {fileID: 4715815156847981395}
   - component: {fileID: 7969403160295540597}
+  - component: {fileID: 8195000000000001003}
   - component: {fileID: -2061897605404151653}
   m_Layer: 0
   m_Name: Camille Moreau
@@ -9838,3 +9839,25 @@ Transform:
   m_Children: []
   m_Father: {fileID: 3720659911424712913}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!195 &8195000000000001003
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6938748554632917729}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 2.4
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 180
+  m_StoppingDistance: 0.5
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4

@@ -88,6 +88,8 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
     private bool isTempAbnormal = false;
     private bool isRadAbnormal = false;
     private float barRedrawTimer = 0f;
+    private float ecgRedrawTimer = 0f;
+    private bool idleBarsDrawn = false;
 
     private bool hasActiveNPC = false;
     private float targetTempNorm = 0f;
@@ -733,10 +735,12 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
 
         if (useDigitalTempRadScreens)
         {
+            if (hasActiveNPC) idleBarsDrawn = false;
             barRedrawTimer += Time.deltaTime;
-            if (barRedrawTimer >= 0.06f)
+            if (barRedrawTimer >= 0.12f && (hasActiveNPC || !idleBarsDrawn))
             {
                 barRedrawTimer = 0f;
+                if (!hasActiveNPC) idleBarsDrawn = true;
                 if (tempTexture != null)
                     RedrawBarScreenTexture(tempTexture, tempPixels, Mathf.Clamp01(currentTempNorm + tempJitter), isTempAbnormal, isRadiation: false);
                 if (radTexture != null)
@@ -792,7 +796,13 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
             ecgBuffer[ecgHeadX] = sample;
         }
 
-        RedrawECGTexture();
+        // Giới hạn upload Texture ECG lên GPU ở ~18 FPS (vẫn mượt như màn hình bệnh viện, giảm ~70% tải CPU/GPU)
+        ecgRedrawTimer += deltaTime;
+        if (ecgRedrawTimer >= 0.055f)
+        {
+            ecgRedrawTimer = 0f;
+            RedrawECGTexture();
+        }
     }
 
     /// <summary>

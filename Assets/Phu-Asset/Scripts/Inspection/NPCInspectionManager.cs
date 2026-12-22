@@ -570,24 +570,36 @@ public class NPCInspectionManager : MonoBehaviour
         NightNPCQueueGenerator.ResetInspectedHistory();
     }
 
+    private Transform cachedPlayerLookTarget;
+    private GameObject cachedJumperOwner;
+    private NPCJumperBehavior cachedJumper;
+
     void Update()
     {
         // Khi NPC đã đứng ở vạch kiểm tra và chưa có quyết định -> luôn xoay mặt mượt về phía Player
         if (isCurrentNPCAtDesk && !hasDecisionBeenMade && currentNPCObject != null && currentNPCObject.activeInHierarchy)
         {
-            NPCJumperBehavior jumper = currentNPCObject.GetComponentInChildren<NPCJumperBehavior>();
-            if (jumper != null && jumper.hasTriggeredScare) return;
-
-            Transform playerTarget = Camera.main != null ? Camera.main.transform : null;
-            if (playerTarget == null)
+            if (cachedJumperOwner != currentNPCObject)
             {
-                GameObject p = GameObject.FindWithTag("Player");
-                if (p != null) playerTarget = p.transform;
+                cachedJumperOwner = currentNPCObject;
+                cachedJumper = currentNPCObject.GetComponentInChildren<NPCJumperBehavior>();
+            }
+            if (cachedJumper != null && cachedJumper.hasTriggeredScare) return;
+
+            if (cachedPlayerLookTarget == null)
+            {
+                Camera mainCam = Camera.main;
+                if (mainCam != null) cachedPlayerLookTarget = mainCam.transform;
+                else
+                {
+                    GameObject p = GameObject.FindWithTag("Player");
+                    if (p != null) cachedPlayerLookTarget = p.transform;
+                }
             }
 
-            if (playerTarget != null)
+            if (cachedPlayerLookTarget != null)
             {
-                Vector3 dir = playerTarget.position - currentNPCObject.transform.position;
+                Vector3 dir = cachedPlayerLookTarget.position - currentNPCObject.transform.position;
                 dir.y = 0f;
                 if (dir.sqrMagnitude > 0.001f)
                 {

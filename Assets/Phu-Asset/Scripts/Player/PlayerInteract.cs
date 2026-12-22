@@ -30,6 +30,7 @@ public class PlayerInteract : MonoBehaviour
     public bool showInteractHints = true;
 
     private Transform playerRoot;
+    private readonly RaycastHit[] raycastHitBuffer = new RaycastHit[24];
 
     void Awake()
     {
@@ -135,16 +136,27 @@ public class PlayerInteract : MonoBehaviour
     {
         Ray ray = new Ray(transform.position, transform.forward);
 
-        // Quét tất cả vật thể và trigger theo tia nhìn thẳng từ Camera
-        RaycastHit[] hits = Physics.RaycastAll(ray, interactDistance, collisionMask, QueryTriggerInteraction.Collide);
+        // Dùng RaycastNonAlloc để không tạo rác bộ nhớ GC mỗi frame
+        int hitCount = Physics.RaycastNonAlloc(ray, raycastHitBuffer, interactDistance, collisionMask, QueryTriggerInteraction.Collide);
 
-        if (hits != null && hits.Length > 0)
+        if (hitCount > 0)
         {
-            // Sắp xếp theo thứ tự khoảng cách gần nhất -> xa nhất
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-            foreach (var hit in hits)
+            // Insertion sort nhẹ theo khoảng cách gần nhất -> xa nhất (0 allocation)
+            for (int a = 1; a < hitCount; a++)
             {
+                RaycastHit key = raycastHitBuffer[a];
+                int b = a - 1;
+                while (b >= 0 && raycastHitBuffer[b].distance > key.distance)
+                {
+                    raycastHitBuffer[b + 1] = raycastHitBuffer[b];
+                    b--;
+                }
+                raycastHitBuffer[b + 1] = key;
+            }
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var hit = raycastHitBuffer[i];
                 // Bỏ qua collider của chính bản thân người chơi
                 if (hit.collider.transform.root == transform.root ||
                     hit.collider.transform.root.CompareTag("Player") ||
@@ -172,8 +184,9 @@ public class PlayerInteract : MonoBehaviour
                     {
                         // Quét các hit tiếp theo xem có vật phẩm đặt bên trong ngăn kéo không
                         Interactable innerItem = null;
-                        foreach (var nextHit in hits)
+                        for (int j = 0; j < hitCount; j++)
                         {
+                            var nextHit = raycastHitBuffer[j];
                             if (nextHit.distance <= hit.distance) continue;
                             if (nextHit.collider.transform.IsChildOf(drawer.transform))
                             {
