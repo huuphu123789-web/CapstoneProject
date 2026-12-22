@@ -61,6 +61,7 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
     public AudioClip truckBrakeClip;
 
     public static bool IsPlayingCutscene { get; private set; }
+    public static bool HasCompletedCutscene { get; private set; }
 
     private bool hasTriggered = false;
     private bool doorWasOpenAtPrep = false;
@@ -72,10 +73,14 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
     private static void ResetCutsceneState()
     {
         IsPlayingCutscene = false;
+        HasCompletedCutscene = false;
     }
 
     private void Start()
     {
+        HasCompletedCutscene = false;
+        IsPlayingCutscene = false;
+
         if (cutsceneCamera != null)
         {
             cutsceneCamera.enabled = false;
@@ -89,10 +94,26 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
             // Luôn giữ đúng góc xoay thẳng đứng thực tế của model xe (tránh bị dựng đứng khi model FBX xoay trục -90°)
             savedStopRot = truckTransform.rotation;
 
+            // Nếu load lại từ Continue và cutscene xe tị nạn đã chạy xong trước đó -> đặt xe đậu sẵn ở điểm dừng, KHÔNG chạy lại cutscene!
+            if (SaveSlotManager.IsContinueTruckDone())
+            {
+                hasTriggered = true;
+                HasCompletedCutscene = true;
+                truckTransform.gameObject.SetActive(true);
+                truckTransform.position = savedStopPos;
+                truckTransform.rotation = savedStopRot;
+                return;
+            }
+
             if (hideTruckUntilCutscene)
             {
                 truckTransform.gameObject.SetActive(false);
             }
+        }
+        else if (SaveSlotManager.IsContinueTruckDone())
+        {
+            hasTriggered = true;
+            HasCompletedCutscene = true;
         }
     }
 
@@ -136,13 +157,18 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
 
         if (!requireEquipmentPrepared) return true;
 
-        bool hasGun = EquipmentPickup.HasPickedUpGun
-                   || (TaskManager.instance != null && TaskManager.instance.hasGun)
-                   || NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
-
         bool hasFlashlight = !HasPickupInScene(EquipmentPickupType.Flashlight)
                           || EquipmentPickup.HasPickedUpFlashlight
                           || (TaskManager.instance != null && TaskManager.instance.hasFlashlight);
+
+        if (PlayerGun.DisableGunSystem)
+        {
+            return hasFlashlight;
+        }
+
+        bool hasGun = EquipmentPickup.HasPickedUpGun
+                   || (TaskManager.instance != null && TaskManager.instance.hasGun)
+                   || NPCWeirdBehaviors.IsAnyPlayerGunDrawn();
 
         bool hasAmmo = !HasPickupInScene(EquipmentPickupType.Ammo)
                     || EquipmentPickup.HasPickedUpAmmo
@@ -287,16 +313,12 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
             truckAudioSource.Stop();
         }
 
-        // Hiện lời tự nhủ ngắn của Player khi thấy xe tị nạn dừng lại
-        if (NPCInspectionManager.instance != null)
-        {
-            bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-            NPCInspectionManager.instance.ShowDialogue(
-                isVi ? "Sĩ Quan" : "Officer",
-                isVi ? "Xe chở người tị nạn tới rồi... Về bốt gác bắt đầu kiểm tra thôi."
-                     : "The refugee transport just pulled up... Time to get back to the booth.",
-                3.5f, null);
-        }
+        // Hiện lời tự nhủ ngắn + phát giọng Player khi thấy xe tị nạn dừng lại
+        EquipmentPickup.PlayPlayerSelfLine(
+            "Assets/Phu-Asset/Audio/PlayerVoice/Player_TruckArrived.wav",
+            "The refugee transport just pulled up... Time to get back to the booth.",
+            "Xe chở người tị nạn tới rồi... Về bốt gác bắt đầu kiểm tra thôi."
+        );
 
         // 5. Giữ khung hình 1 nhịp sau khi xe dừng hẳn
         float holdElapsed = 0f;
@@ -328,7 +350,9 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
         if (letterboxCanvas != null) Destroy(letterboxCanvas);
 
         IsPlayingCutscene = false;
+        HasCompletedCutscene = true;
         SetPlayerControlEnabled(true);
+        SaveSlotManager.SaveCurrentGame();
 
         // 7. Bắt đầu cho NPC #01 từ chỗ xe / NPC_SpawnPoint đi vào bốt gác!
         if (NPCInspectionManager.instance != null && !NPCInspectionManager.instance.isInspectionActive)

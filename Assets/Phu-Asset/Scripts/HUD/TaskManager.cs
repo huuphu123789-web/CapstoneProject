@@ -125,29 +125,35 @@ public class TaskManager : MonoBehaviour
                      || (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused);
         if (isPaused) return;
 
-        // Phím tắt G (hoặc skipToGateInspectionKey / alternativeSkipKey / F1):
-        // Hoàn thành tất cả nhiệm vụ ban đầu (hoặc Toggle cất/rút súng nếu đã hoàn thành tất cả việc)
-        bool skipPressed = Input.GetKeyDown(KeyCode.G)
-                        || Input.GetKeyDown(skipToGateInspectionKey)
-                        || Input.GetKeyDown(alternativeSkipKey)
-                        || Input.GetKeyDown(KeyCode.F1);
+        // Phím tắt K: Bỏ qua nhanh cuộc gọi Chỉ Huy + tự nhận Đèn pin (tiện test trên Mac không cần Fn+F1!)
+        bool quickSkipIntro = Input.GetKeyDown(KeyCode.K);
+        if (!quickSkipIntro)
+        {
+            try
+            {
+                var kb = Keyboard.current;
+                if (kb != null && kb.kKey.wasPressedThisFrame)
+                    quickSkipIntro = true;
+            }
+            catch { }
+        }
+        if (quickSkipIntro && !KeybindManager.IsRebinding)
+        {
+            SkipPhoneAndGetFlashlight();
+            return;
+        }
+
+        // Phím tắt F1 (đã gỡ phím G để dành riêng cho phím tắt Good Ending):
+        bool skipPressed = Input.GetKeyDown(KeyCode.F1);
 
         if (!skipPressed)
         {
             try
             {
                 var kb = Keyboard.current;
-                if (kb != null)
+                if (kb != null && kb.f1Key.wasPressedThisFrame)
                 {
-                    if (kb.gKey.wasPressedThisFrame ||
-                        (skipToGateInspectionKey == KeyCode.G && kb.gKey.wasPressedThisFrame) ||
-                        (skipToGateInspectionKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
-                        (alternativeSkipKey == KeyCode.K && kb.kKey.wasPressedThisFrame) ||
-                        (alternativeSkipKey == KeyCode.F1 && kb.f1Key.wasPressedThisFrame) ||
-                        kb.f1Key.wasPressedThisFrame)
-                    {
-                        skipPressed = true;
-                    }
+                    skipPressed = true;
                 }
             }
             catch { }
@@ -155,49 +161,20 @@ public class TaskManager : MonoBehaviour
 
         if (skipPressed)
         {
-            // Kiểm tra xem tất cả nhiệm vụ ban đầu đã xong chưa
-            bool allDone = (fencePointsChecked >= totalFencePoints && generatorsChecked >= totalGenerators && hasGun && hasFlashlight);
-            if (allDone)
-            {
-                // Nếu đã hoàn thành hết rồi thì bấm G sẽ cất/rút súng
-                PlayerGun gun = PlayerGun.GetPlayerGun();
-                if (gun != null)
-                {
-                    gun.ToggleGun();
-                }
-                else
-                {
-                    SkipToGateInspection(teleportToBoothOnSkip);
-                }
-            }
-            else
-            {
-                // Hoàn thành toàn bộ nhiệm vụ: trang bị súng/đèn, tuần tra hàng rào, máy phát điện, bật đèn rào, kích hoạt bốt gác
-                SkipToGateInspection(teleportToBoothOnSkip);
-            }
+            SkipToGateInspection(teleportToBoothOnSkip);
         }
 
-        // Phím tắt B (hoặc teleportToGateKey / alternativeTeleportKey / F2): Dịch chuyển ngay đến bốt gác kiểm tra NPC
-        bool tpPressed = Input.GetKeyDown(KeyCode.B)
-                      || Input.GetKeyDown(teleportToGateKey)
-                      || Input.GetKeyDown(alternativeTeleportKey)
-                      || Input.GetKeyDown(KeyCode.F2);
+        // Phím tắt F2 (đã gỡ phím B để dành riêng cho phím tắt Bad Ending):
+        bool tpPressed = Input.GetKeyDown(KeyCode.F2);
 
         if (!tpPressed)
         {
             try
             {
                 var kb = Keyboard.current;
-                if (kb != null)
+                if (kb != null && kb.f2Key.wasPressedThisFrame)
                 {
-                    if (kb.bKey.wasPressedThisFrame ||
-                        (teleportToGateKey == KeyCode.B && kb.bKey.wasPressedThisFrame) ||
-                        (teleportToGateKey == KeyCode.L && kb.lKey.wasPressedThisFrame) ||
-                        (alternativeTeleportKey == KeyCode.F2 && kb.f2Key.wasPressedThisFrame) ||
-                        kb.f2Key.wasPressedThisFrame)
-                    {
-                        tpPressed = true;
-                    }
+                    tpPressed = true;
                 }
             }
             catch { }
@@ -312,6 +289,59 @@ public class TaskManager : MonoBehaviour
     /// Phím tắt Test: Hoàn thành ngay các nhiệm vụ mở đầu (Trang bị súng/đèn, Tuần tra hàng rào, Kiểm tra máy phát điện)
     /// và mở khóa ngay nhiệm vụ Kiểm tra cổng gác (Gate Inspection).
     /// </summary>
+    /// <summary>
+    /// Phím tắt K: Bỏ qua cuộc gọi Chỉ Huy + tự lấy Đèn pin ngay lập tức để vào ca kiểm tra NPC luôn!
+    /// </summary>
+    public void SkipPhoneAndGetFlashlight()
+    {
+        // 1. Bỏ qua cuộc gọi Chỉ Huy nếu đang reo hoặc đang nghe
+        if (Night1CommanderPhone.Instance != null)
+        {
+            Night1CommanderPhone.Instance.SkipCallImmediately();
+        }
+
+        // 2. Trang bị Đèn pin ngay (mặc định tắt, nhấn F để bật/tắt)
+        hasFlashlight = true;
+        EquipmentPickup.MarkFlashlightPickedUpByShortcut();
+
+        FlashlightController fController = GetComponent<FlashlightController>()
+                                        ?? GetComponentInChildren<FlashlightController>(true);
+        if (fController == null)
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player != null) fController = player.GetComponentInChildren<FlashlightController>(true);
+        }
+        if (fController == null) fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
+        if (fController != null)
+        {
+            fController.EquipFlashlight(turnOnImmediately: false);
+        }
+
+        // 3. Ẩn model đèn pin trong ngăn kéo/tủ để không còn nhặt trùng
+        EquipmentPickup[] pickups = FindObjectsByType<EquipmentPickup>(FindObjectsInactive.Include);
+        for (int i = 0; i < pickups.Length; i++)
+        {
+            if (pickups[i] != null && pickups[i].equipmentType == EquipmentPickupType.Flashlight)
+            {
+                pickups[i].gameObject.SetActive(false);
+            }
+        }
+
+        // 4. Cập nhật HUD & bắt đầu ca kiểm tra NPC luôn (nếu chưa bắt đầu)
+        if (PlayerHUDManager.instance != null)
+        {
+            PlayerHUDManager.instance.UpdateFlashlightUI();
+            PlayerHUDManager.instance.UpdateControlsHintUI();
+        }
+
+        if (NPCInspectionManager.instance != null && !NPCInspectionManager.instance.isInspectionActive)
+        {
+            NPCInspectionManager.instance.StartGateInspection();
+        }
+
+        Debug.Log("[TaskManager] >>> PHÍM TẮT [K]: Đã bỏ qua cuộc gọi Chỉ Huy, nhận Đèn pin và vào thẳng ca kiểm tra NPC!");
+    }
+
     public void SkipToGateInspection(bool teleport = false)
     {
         Debug.Log("[TaskManager] >>> KÍCH HOẠT PHÍM TẮT: Hoàn thành các việc ban đầu -> Nhảy sang nhiệm vụ Kiểm Soát Bốt Gác!");

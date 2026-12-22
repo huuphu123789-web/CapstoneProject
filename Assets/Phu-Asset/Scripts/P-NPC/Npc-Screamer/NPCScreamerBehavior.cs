@@ -74,13 +74,21 @@ public class NPCScreamerBehavior : NPCBaseBehavior
     public float dutchHoldDuration = 9.0f;
     [Tooltip("Thời gian từ từ trả màn hình về thẳng (giây)")]
     public float dutchRecoverDuration = 2.0f;
-    [Tooltip("Hệ số tăng độ rung, độ giật và độ nghiêng xéo ở lần bị quăng thứ 2 (mặc định 1.65 = mạnh hơn 65%)")]
-    public float secondThrowIntensityMultiplier = 1.65f;
+    [Tooltip("Hệ số tăng độ rung khi đang bay ở lần bị quăng thứ 2 (mặc định 1.15)")]
+    public float secondThrowIntensityMultiplier = 1.15f;
+    [Range(0.1f, 1.5f)]
+    [Tooltip("Hệ số độ giật camera lúc chạy về ở lần quăng thứ 2 (nhỏ hơn = dễ ngắm bấm nút Execute hơn)")]
+    public float secondThrowRunBackJoltScale = 0.35f;
 
     [Header("=== AUDIO EFFECTS ===")]
     public AudioClip screamShriekSound;
     public AudioClip radioStaticSound;
     public AudioClip earRingingSound;
+    [Tooltip("Âm thanh phát lặp trong suốt quá trình chạy về bốt sau khi bị quăng, tự tắt ngay khi bấm Execute (kéo thả clip vào đây)")]
+    public AudioClip runBackLoopSound;
+    [Range(0f, 1f)]
+    [Tooltip("Âm lượng âm thanh chạy về bốt")]
+    public float runBackLoopVolume = 0.85f;
 
     [Header("=== STATE ===")]
     public bool isScreaming = false;
@@ -102,6 +110,7 @@ public class NPCScreamerBehavior : NPCBaseBehavior
     private Unity.Cinemachine.CinemachinePanTilt cachedPanTilt;
     private Unity.Cinemachine.CinemachineCamera cachedCinemachineCam;
     private Coroutine dutchRecoverCoroutine;
+    private AudioSource runBackAudioSource;
 
     protected override void Awake()
     {
@@ -114,6 +123,12 @@ public class NPCScreamerBehavior : NPCBaseBehavior
             audioSource.minDistance = 2f;
             audioSource.maxDistance = 35f;
         }
+
+        // AudioSource 2D riêng cho âm thanh chạy về bốt (phát rõ dù bị quăng ra xa, tự tắt khi bấm Execute)
+        runBackAudioSource = gameObject.AddComponent<AudioSource>();
+        runBackAudioSource.playOnAwake = false;
+        runBackAudioSource.loop = true;
+        runBackAudioSource.spatialBlend = 0f;
 
         originalLocalScale = transform.localScale;
 
@@ -426,8 +441,10 @@ public class NPCScreamerBehavior : NPCBaseBehavior
             yield return null;
         }
 
-        // Tiếp đất chuẩn tại Throw Point + choáng váng đảo nhiều góc nghiêng & giật camera (lần 2 mạnh hơn hẳn!)
+        // Tiếp đất chuẩn tại Throw Point (đảm bảo nằm an toàn TRÊN mặt Terrain, xóa sạch vận tốc rơi cũ để không xuyên đất!)
+        landingPos = FindSafeGroundPosition(landingPos, landingPos.y);
         playerRoot.position = landingPos;
+        if (pc != null) pc.ResetVerticalVelocity();
         JoltCinemachineCamera(Random.Range(-curJolt * 1.6f, curJolt * 1.6f), Random.Range(14f, 26f) * mult);
         TriggerDutchTilt(spinDir * curDutch);
         if (cc != null) cc.enabled = true;
@@ -516,22 +533,44 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
     private IEnumerator DutchTiltRoutine(float initialAngle)
     {
-        float currentDutch = cachedCinemachineCam != null ? cachedCinemachineCam.Lens.Dutch : 0f;
-        float targetDutch = initialAngle;
-        float nextAngleSwapTimer = 0.65f;
-        float nextJoltTimer = 0.4f;
-        float sideSign = (initialAngle >= 0f) ? 1f : -1f;
+        // Bắt đầu phát âm thanh chạy về bốt ngay khi bị quăng (nếu đã gắn clip trong Inspector)
+        StartRunBackLoopAudio();
 
-        // Giữ hiệu ứng choáng váng (đảo nhiều góc nghiêng + giật camera liên tục) SUỐT QUÁ TRÌNH chạy về bốt gác
-        // cho đến khi người chơi bấm được Deny (hoặc hết GIRAR)
+        float currentDutch = cachedCinemachineCam != null ? cachedCinemachineCam.Lens.Dutch : 0f;
+        float clampedInitial = (throwCount >= 2)
+            ? Mathf.Clamp(initialAngle, -18f, 18f)
+            : Mathf.Clamp(initialAngle, -28f, 28f);
+        float targetDutch = clampedInitial;
+        float nextAngleSwapTimer = 0.75f;
+        float nextJoltTimer = 0.65f;
+        float sideSign = (clampedInitial >= 0f) ? 1f : -1f;
+
+        // Giữ hiệu ứng choáng váng + âm thanh chạy về SUỐT QUÁ TRÌNH chạy về bốt gác
+        // cho đến khi người chơi bấm được Execute / Approve (hoặc hết GIRAR)
         while (isInspecting && (NPCInspectionManager.instance == null || !NPCInspectionManager.instance.hasDecisionBeenMade))
         {
             // Tạm nhường nếu GIRAR đang thực hiện cú quăng lần 2
             if (!isThrowingNow)
             {
-                float mult = (throwCount >= 2) ? Mathf.Max(1.0f, secondThrowIntensityMultiplier) : 1.0f;
-                float curDutchMax = Mathf.Clamp(dutchTiltDegrees * mult, 10f, 48f);
-                float curJolt = cameraJoltDegrees * mult;
+                bool isSecondThrow = (throwCount >= 2);
+
+                // Khi Player chạy gần tới bốt gác (<= 4m), tự động giảm độ giật để ngắm bấm nút Execute dễ dàng
+                float boothProximityDamp = 1f;
+                if (cachedPlayerTarget != null && boothPoint != null)
+                {
+                    Vector3 pFlat = cachedPlayerTarget.position; pFlat.y = 0f;
+                    Vector3 bFlat = boothPoint.position; bFlat.y = 0f;
+                    float distToBooth = Vector3.Distance(pFlat, bFlat);
+                    boothProximityDamp = Mathf.Lerp(0.2f, 1f, Mathf.InverseLerp(1.5f, 4.5f, distToBooth));
+                }
+
+                float curDutchMax = isSecondThrow
+                    ? Mathf.Clamp(dutchTiltDegrees * 0.68f, 8f, 18f)
+                    : Mathf.Clamp(dutchTiltDegrees, 10f, 28f);
+
+                float curJolt = isSecondThrow
+                    ? cameraJoltDegrees * Mathf.Clamp(secondThrowRunBackJoltScale, 0.1f, 1.5f) * boothProximityDamp
+                    : cameraJoltDegrees * 0.75f * boothProximityDamp;
 
                 nextAngleSwapTimer -= Time.deltaTime;
                 nextJoltTimer -= Time.deltaTime;
@@ -539,28 +578,35 @@ public class NPCScreamerBehavior : NPCBaseBehavior
                 if (nextAngleSwapTimer <= 0f)
                 {
                     sideSign = -sideSign;
-                    float magnitude = Random.Range(curDutchMax * 0.65f, curDutchMax * 1.05f);
+                    float magnitude = Random.Range(curDutchMax * 0.55f, curDutchMax * 0.95f) * Mathf.Lerp(0.45f, 1f, boothProximityDamp);
                     targetDutch = sideSign * magnitude;
-                    nextAngleSwapTimer = (throwCount >= 2) ? Random.Range(0.32f, 0.72f) : Random.Range(0.55f, 1.2f);
+                    nextAngleSwapTimer = isSecondThrow ? Random.Range(0.75f, 1.35f) : Random.Range(0.65f, 1.25f);
                 }
 
                 if (nextJoltTimer <= 0f)
                 {
-                    float panKick = Random.Range(-curJolt * 1.45f, curJolt * 1.45f);
-                    float tiltKick = Random.Range(-curJolt * 0.9f, curJolt * 0.9f);
+                    float panMult = isSecondThrow ? 0.65f : 1.0f;
+                    float tiltMult = isSecondThrow ? 0.4f : 0.65f;
+                    float panKick = Random.Range(-curJolt * panMult, curJolt * panMult);
+                    float tiltKick = Random.Range(-curJolt * tiltMult, curJolt * tiltMult);
                     JoltCinemachineCamera(panKick, tiltKick);
-                    nextJoltTimer = (throwCount >= 2) ? Random.Range(0.22f, 0.55f) : Random.Range(0.35f, 0.85f);
+                    nextJoltTimer = isSecondThrow ? Random.Range(0.8f, 1.45f) : Random.Range(0.55f, 1.1f);
                 }
 
-                float microSway = Mathf.Sin(Time.time * (16f * mult)) * (3.8f * mult);
-                currentDutch = Mathf.Lerp(currentDutch, targetDutch, Time.deltaTime * (6.5f * mult));
+                float swayFreq = isSecondThrow ? 9f : 12f;
+                float swayAmp = (isSecondThrow ? 1.8f : 2.6f) * boothProximityDamp;
+                float microSway = Mathf.Sin(Time.time * swayFreq) * swayAmp;
+                currentDutch = Mathf.Lerp(currentDutch, targetDutch, Time.deltaTime * (isSecondThrow ? 4.5f : 5.5f));
                 SetCinemachineDutch(currentDutch + microSway);
             }
 
             yield return null;
         }
 
-        // Từ từ trả màn hình về thẳng (0 độ) sau khi đã bấm Deny / xử lý xong GIRAR
+        // Người chơi đã bấm Execute / Approve -> TẮT NGAY âm thanh chạy về bốt!
+        StopRunBackLoopAudio();
+
+        // Từ từ trả màn hình về thẳng (0 độ) sau khi đã bấm Execute / xử lý xong GIRAR
         float startRecover = cachedCinemachineCam != null ? cachedCinemachineCam.Lens.Dutch : 0f;
         float t = 0f;
         float recoverTime = Mathf.Max(0.2f, dutchRecoverDuration);
@@ -578,22 +624,53 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
     private Vector3 FindSafeGroundPosition(Vector3 targetPos, float fallbackY)
     {
-        Ray ray = new Ray(new Vector3(targetPos.x, fallbackY + 15f, targetPos.z), Vector3.down);
-        RaycastHit[] hits = Physics.RaycastAll(ray, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        float bestDist = float.MaxValue;
-        float bestY = fallbackY;
+        Vector3 clampedPos = targetPos;
+
+        // 1. Giữ điểm tiếp đất luôn nằm gọn trong phạm vi Terrain (không bao giờ ném văng ra ngoài rìa Map!)
+        float minTerrainY = float.MinValue;
+        Terrain activeTerrain = Terrain.activeTerrain;
+        if (activeTerrain != null && activeTerrain.terrainData != null)
+        {
+            Vector3 tPos = activeTerrain.transform.position;
+            Vector3 tSize = activeTerrain.terrainData.size;
+            float margin = 3.0f;
+            if (tSize.x > margin * 2f && tSize.z > margin * 2f)
+            {
+                clampedPos.x = Mathf.Clamp(clampedPos.x, tPos.x + margin, tPos.x + tSize.x - margin);
+                clampedPos.z = Mathf.Clamp(clampedPos.z, tPos.z + margin, tPos.z + tSize.z - margin);
+            }
+            minTerrainY = activeTerrain.SampleHeight(clampedPos) + tPos.y;
+        }
+
+        // 2. Bắn Raycast từ trên cao xuống tìm mặt sàn/Terrain thật dưới điểm tiếp đất
+        float rayStartY = Mathf.Max(fallbackY, minTerrainY > -1000f ? minTerrainY : fallbackY) + 18f;
+        Ray ray = new Ray(new Vector3(clampedPos.x, rayStartY, clampedPos.z), Vector3.down);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 50f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        float bestY = (minTerrainY > -1000f) ? minTerrainY : fallbackY;
+        bool foundGround = (minTerrainY > -1000f);
+
         for (int i = 0; i < hits.Length; i++)
         {
             Collider c = hits[i].collider;
             if (c == null) continue;
             if (c.CompareTag("Player") || c.CompareTag("NPC")) continue;
-            if (hits[i].distance < bestDist)
+            if (c.GetComponentInParent<PlayerController>() != null || c.GetComponentInParent<NPCBaseBehavior>() != null) continue;
+
+            // Bỏ qua mái nhà cao bất thường (> fallbackY + 4m), lấy mặt đất/sàn cao nhất ngay dưới chân
+            if (hits[i].point.y <= fallbackY + 4.0f)
             {
-                bestDist = hits[i].distance;
-                bestY = hits[i].point.y;
+                if (!foundGround || hits[i].point.y > bestY)
+                {
+                    bestY = hits[i].point.y;
+                    foundGround = true;
+                }
             }
         }
-        return new Vector3(targetPos.x, bestY + 0.1f, targetPos.z);
+
+        // Đặt cao hơn mặt đất 0.35m để CharacterController không bao giờ lún/xuyên qua mặt Terrain mỏng khi bật lại!
+        if (minTerrainY > -1000f && bestY < minTerrainY) bestY = minTerrainY;
+        return new Vector3(clampedPos.x, bestY + 0.35f, clampedPos.z);
     }
 
     private IEnumerator PerformScream()
@@ -740,6 +817,26 @@ public class NPCScreamerBehavior : NPCBaseBehavior
         armBone.rotation = Quaternion.Slerp(armBone.rotation, targetWorldRot, weight);
     }
 
+    private void StartRunBackLoopAudio()
+    {
+        if (runBackLoopSound == null || runBackAudioSource == null) return;
+        runBackAudioSource.volume = runBackLoopVolume;
+        if (runBackAudioSource.clip != runBackLoopSound || !runBackAudioSource.isPlaying)
+        {
+            runBackAudioSource.clip = runBackLoopSound;
+            runBackAudioSource.loop = true;
+            runBackAudioSource.Play();
+        }
+    }
+
+    private void StopRunBackLoopAudio()
+    {
+        if (runBackAudioSource != null && runBackAudioSource.isPlaying)
+        {
+            runBackAudioSource.Stop();
+        }
+    }
+
     private void PlaySound(AudioClip clip, float volume = 1f)
     {
         if (clip == null) return;
@@ -749,6 +846,8 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
     void OnDisable()
     {
+        StopRunBackLoopAudio();
+
         if (screamLoopCoroutine != null)
         {
             StopCoroutine(screamLoopCoroutine);

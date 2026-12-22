@@ -170,6 +170,7 @@ GameObject:
   - component: {fileID: 5310498722229325584}
   - component: {fileID: 5204988546649191782}
   - component: {fileID: 9158038389966861141}
+  - component: {fileID: 8195000000000001013}
   m_Layer: 0
   m_Name: "\u041C\u0438\u0445\u0430\u0438\u043B \u041C\u043E\u0440\u043E\u0437\u043E\u0432"
   m_TagString: Untagged
@@ -14242,3 +14243,25 @@ Transform:
   - {fileID: 5518822345162859144}
   m_Father: {fileID: 6490990299267445171}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!195 &8195000000000001013
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 142227596585828413}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 2.4
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 180
+  m_StoppingDistance: 0.5
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4

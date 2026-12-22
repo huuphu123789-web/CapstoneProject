@@ -42,8 +42,13 @@ public class EquipmentPickup : Interactable
     public static bool HasPickedUpFlashlight { get; private set; }
     public static bool HasPickedUpGun { get; private set; }
     public static bool HasPickedUpAmmo { get; private set; }
-    private static bool hasSpokenNeedAmmoLine = false;
     private static bool hasSpokenReadyLine = false;
+
+    public static void MarkFlashlightPickedUpByShortcut()
+    {
+        HasPickedUpFlashlight = true;
+        hasSpokenReadyLine = true;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void ResetPickupTracking()
@@ -51,7 +56,6 @@ public class EquipmentPickup : Interactable
         HasPickedUpFlashlight = false;
         HasPickedUpGun = false;
         HasPickedUpAmmo = false;
-        hasSpokenNeedAmmoLine = false;
         hasSpokenReadyLine = false;
     }
 
@@ -71,8 +75,55 @@ public class EquipmentPickup : Interactable
         ResetPickupTracking();
     }
 
+    private bool RestoreFromContinueSaveIfNeeded()
+    {
+        // Nếu đang load lại từ Continue và người chơi đã nhặt vật phẩm này trước khi Save -> tự trang bị lại & ẩn model trong tủ/kho!
+        if (!SaveSlotManager.IsLoadingFromContinue) return false;
+
+        if (equipmentType == EquipmentPickupType.Flashlight && SaveSlotManager.IsContinueHasFlashlight())
+        {
+            HasPickedUpFlashlight = true;
+            FlashlightController fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
+            if (fController != null) fController.EquipFlashlight(turnOnImmediately: false);
+            if (TaskManager.instance != null) TaskManager.instance.hasFlashlight = true;
+            gameObject.SetActive(false);
+            return true;
+        }
+        else if (equipmentType == EquipmentPickupType.Gun && SaveSlotManager.IsContinueHasGun())
+        {
+            HasPickedUpGun = true;
+            PlayerGun gun = PlayerGun.GetPlayerGun();
+            if (gun != null)
+            {
+                gun.HasGun = true;
+                gun.SetAmmo(SaveSlotManager.GetContinueAmmoCount());
+            }
+            if (TaskManager.instance != null) TaskManager.instance.hasGun = true;
+            gameObject.SetActive(false);
+            return true;
+        }
+        else if (equipmentType == EquipmentPickupType.Ammo && SaveSlotManager.GetContinueAmmoCount() > 0)
+        {
+            HasPickedUpAmmo = true;
+            hasSpokenReadyLine = true;
+            PlayerGun.storedAmmo = SaveSlotManager.GetContinueAmmoCount();
+            PlayerGun gun = PlayerGun.GetPlayerGun();
+            if (gun != null) gun.SetAmmo(SaveSlotManager.GetContinueAmmoCount());
+            gameObject.SetActive(false);
+            return true;
+        }
+        return false;
+    }
+
     void Awake()
     {
+        // Đã bỏ hệ thống Súng & Đạn -> tự ẩn toàn bộ vật phẩm Gun / Ammo trong Scene
+        if (PlayerGun.DisableGunSystem && (equipmentType == EquipmentPickupType.Gun || equipmentType == EquipmentPickupType.Ammo))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         // 1. Tự động kiểm tra và gắn BoxCollider khớp chuẩn xác với Renderers (kể cả khi mesh bị lệch pivot con)
         BoxCollider box = GetComponent<BoxCollider>();
         if (box == null)
@@ -133,6 +184,8 @@ public class EquipmentPickup : Interactable
 
     void Start()
     {
+        if (RestoreFromContinueSaveIfNeeded()) return;
+
         // Đảm bảo BoxCollider luôn ôm trọn đúng vị trí mesh thực tế
         if (autoFitBoxCollider)
         {
@@ -194,6 +247,18 @@ public class EquipmentPickup : Interactable
 
     public override void Interact()
     {
+        // Chưa nghe xong điện thoại Chỉ Huy ở Night 1 -> chưa cho lấy Súng / Đèn pin / Đạn
+        if ((equipmentType == EquipmentPickupType.Gun || equipmentType == EquipmentPickupType.Flashlight) &&
+            Night1CommanderPhone.Instance != null && !Night1CommanderPhone.Instance.HasCompletedCall)
+        {
+            PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_AnswerPhoneFirst.wav",
+                "I should answer the Commander's call first...",
+                "Mình nên nghe điện thoại của Chỉ Huy trước đã..."
+            );
+            return;
+        }
+
         PlayPickupSound();
 
         if (equipmentType == EquipmentPickupType.Flashlight)
@@ -206,8 +271,9 @@ public class EquipmentPickup : Interactable
 
             if (fController != null)
             {
-                fController.EquipFlashlight(turnOnImmediately: true);
-                Debug.Log("[EquipmentPickup] Đã nhặt ĐÈN PIN! Đèn đã bật sáng. Nhấn phím F để bật/tắt.");
+                // Nhặt đèn pin ở trạng thái TẮT; người chơi tự bấm phím F khi muốn bật
+                fController.EquipFlashlight(turnOnImmediately: false);
+                Debug.Log("[EquipmentPickup] Đã nhặt ĐÈN PIN (đang tắt). Nhấn phím F để bật/tắt.");
             }
             else
             {
@@ -301,8 +367,8 @@ public class EquipmentPickup : Interactable
         }
         else if (equipmentType == EquipmentPickupType.Ammo)
         {
-            // Nhặt đạn cho súng
-            PlayerGun gun = FindAnyObjectByType<PlayerGun>();
+            // Nhặt đạn cho đúng khẩu súng chính của Player
+            PlayerGun gun = PlayerGun.GetPlayerGun();
             if (gun == null)
             {
                 Camera cam = Camera.main;
@@ -325,38 +391,47 @@ public class EquipmentPickup : Interactable
             TrySpeakEquipmentProgressionLine();
         }
 
-        // 3. Ẩn mô hình này đi (đã nhặt vào người)
+        // 3. Ẩn mô hình này đi (đã nhặt vào người) & tự động lưu tiến độ ngay
         gameObject.SetActive(false);
+        SaveSlotManager.SaveCurrentGame();
     }
 
     private void TrySpeakEquipmentProgressionLine()
     {
-        bool hasGunNow = HasPickedUpGun || (TaskManager.instance != null && TaskManager.instance.hasGun);
         bool hasFlashNow = HasPickedUpFlashlight || (TaskManager.instance != null && TaskManager.instance.hasFlashlight);
+
+        if (PlayerGun.DisableGunSystem)
+        {
+            // Chế độ không dùng súng/đạn: chỉ cần lấy xong Đèn pin là sẵn sàng vào ca trực
+            if (hasFlashNow && !hasSpokenReadyLine)
+            {
+                hasSpokenReadyLine = true;
+                PlayPlayerSelfLine(
+                    "Assets/Phu-Asset/Audio/PlayerVoice/Player_ReadyForShift.wav",
+                    "Got the flashlight. Alright... let's start the shift.",
+                    "Có đèn pin rồi. Được rồi... bắt đầu ca trực thôi."
+                );
+            }
+            return;
+        }
+
+        bool hasGunNow = HasPickedUpGun || (TaskManager.instance != null && TaskManager.instance.hasGun);
         PlayerGun gun = PlayerGun.GetPlayerGun();
         bool hasAmmoNow = HasPickedUpAmmo || PlayerGun.storedAmmo > 0 || (gun != null && gun.CurrentAmmo > 0);
 
-        if (hasGunNow && hasFlashNow && !hasAmmoNow && !hasSpokenNeedAmmoLine)
-        {
-            hasSpokenNeedAmmoLine = true;
-            PlayPlayerSelfLine(
-                "Assets/Phu-Asset/Audio/PlayerVoice/Player_NeedAmmo.wav",
-                "Got the gun and flashlight... Now let's head to the ammo storage and grab some ammo.",
-                "Có súng với đèn pin rồi... Giờ tới kho đạn lấy ít đạn thôi nào."
-            );
-        }
-        else if (hasGunNow && hasFlashNow && hasAmmoNow && !hasSpokenReadyLine)
+        // Chỉ phát thoại khi đã lấy đủ cả 3 trang bị (Súng + Đèn pin + Đạn)
+        if (hasGunNow && hasFlashNow && hasAmmoNow && !hasSpokenReadyLine)
         {
             hasSpokenReadyLine = true;
             PlayPlayerSelfLine(
                 "Assets/Phu-Asset/Audio/PlayerVoice/Player_ReadyForShift.wav",
-                "Locked and loaded. Alright... let's start the shift.",
-                "Lên đạn xong rồi. Được rồi... bắt đầu ca trực thôi."
+                "Got the flashlight. Alright... let's start the shift.",
+                "Có đèn pin rồi. Được rồi... bắt đầu ca trực thôi."
             );
         }
     }
 
-    private static void PlayPlayerSelfLine(string editorClipPath, string enText, string viText)
+    public static void PlayPlayerSelfLine(string editorClipPath, string enText, string viText)
     {
         AudioClip clip = null;
 #if UNITY_EDITOR

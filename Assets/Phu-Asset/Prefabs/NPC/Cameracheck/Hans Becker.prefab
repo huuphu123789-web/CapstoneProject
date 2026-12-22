@@ -11383,6 +11383,7 @@ GameObject:
   - component: {fileID: 5000063141429211784}
   - component: {fileID: 2884277216064698653}
   - component: {fileID: 7648916917466938263}
+  - component: {fileID: 8195000000000001007}
   - component: {fileID: -3522330462236076484}
   m_Layer: 9
   m_Name: Hans Becker
@@ -14836,3 +14837,25 @@ SkinnedMeshRenderer:
     m_Center: {x: 0.000026986003, y: 1.7783039, z: -0.014489844}
     m_Extent: {x: 0.09509502, y: 0.107443094, z: 0.11312917}
   m_DirtyAABB: 0
+--- !u!195 &8195000000000001007
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7334465058201160172}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 2.4
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 180
+  m_StoppingDistance: 0.5
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4

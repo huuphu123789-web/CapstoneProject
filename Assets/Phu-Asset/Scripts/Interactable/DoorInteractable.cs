@@ -17,6 +17,7 @@ public class DoorInteractable : Interactable
     public float openSpeed = 4f;
 
     [Header("=== Âm Thanh ===")]
+    public AudioClip closeSound;
     public AudioSource localAudioSource;
 
     private bool isOpen = false;
@@ -33,6 +34,34 @@ public class DoorInteractable : Interactable
                 localAudioSource = gameObject.AddComponent<AudioSource>();
             }
         }
+        localAudioSource.playOnAwake = false;
+        localAudioSource.spatialBlend = 0.65f;
+        localAudioSource.rolloffMode = AudioRolloffMode.Linear;
+        localAudioSource.minDistance = 1.5f;
+        localAudioSource.maxDistance = 14f;
+
+        EnsureDefaultDoorSounds();
+    }
+
+    private void EnsureDefaultDoorSounds()
+    {
+#if UNITY_EDITOR
+        bool isWood = gameObject.name.ToLowerInvariant().Contains("wood");
+        if (interactSound == null)
+        {
+            string openPath = isWood
+                ? "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_Wood_Door_Open_01.wav"
+                : "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_MetalDoor_Open_01.wav";
+            interactSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(openPath);
+        }
+        if (closeSound == null)
+        {
+            string closePath = isWood
+                ? "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_Wood_Door_Close_01.wav"
+                : "Assets/Phu-Asset/Audio/Small Sound Kit/Doors/Drs_MetalDoor_Close_01.wav";
+            closeSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(closePath);
+        }
+#endif
     }
 
     void Start()
@@ -72,26 +101,26 @@ public class DoorInteractable : Interactable
 
     public override void Interact()
     {
-        PlayDoorSound();
-
         isOpen = !isOpen;
+        PlayDoorSound(isOpen);
         promptMessage = isOpen ? "Close Door" : "Open Door";
 
         Debug.Log($"[Door] Cửa đã {(isOpen ? "MỞ" : "ĐÓNG")} (Góc Z: {(isOpen ? openAngleZ : 0)})");
     }
 
-    private void PlayDoorSound()
+    private void PlayDoorSound(bool opening)
     {
-        if (interactSound == null) return;
+        AudioClip clip = opening ? interactSound : (closeSound != null ? closeSound : interactSound);
+        if (clip == null) return;
 
         if (AudioManager.instance != null)
         {
-            AudioManager.instance.PlaySFX(interactSound);
+            AudioManager.instance.PlaySFX(clip);
         }
         else if (localAudioSource != null)
         {
             localAudioSource.pitch = Random.Range(0.95f, 1.05f);
-            localAudioSource.PlayOneShot(interactSound);
+            localAudioSource.PlayOneShot(clip, 0.9f);
         }
     }
 }

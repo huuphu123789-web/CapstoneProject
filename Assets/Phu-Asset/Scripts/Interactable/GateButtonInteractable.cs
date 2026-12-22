@@ -44,7 +44,7 @@ public class GateButtonInteractable : Interactable
         if (buttonType == ButtonType.ApprovePass)
             promptMessage = "Approve Pass";
         else
-            promptMessage = "Deny Entry";
+            promptMessage = "Execute";
     }
 
     private void EnsureInteractCollider()

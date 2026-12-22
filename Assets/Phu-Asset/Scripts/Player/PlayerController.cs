@@ -35,7 +35,17 @@ public class PlayerController : MonoBehaviour
 
 
     private Vector3 velocity;
+    private Vector3 lastSafeGroundedPos;
+    private bool hasSafeGroundedPos = false;
     [HideInInspector] public bool isGrounded;
+
+    /// <summary>
+    /// Xóa vận tốc rơi tích lũy (dùng khi NPC Girar vừa quăng Player tiếp đất để không bị đập xuyên Terrain).
+    /// </summary>
+    public void ResetVerticalVelocity()
+    {
+        velocity = Vector3.zero;
+    }
     public bool IsGrounded => isGrounded;
     [HideInInspector] public bool isMoving;
     public bool IsMoving => isMoving;
@@ -155,8 +165,9 @@ public class PlayerController : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        // Dừng mọi xử lý khi game đang Pause hoặc đang xem màn hình CCTV
-        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV)
+        // Dừng di chuyển khi game đang Pause, đang xem CCTV, hoặc đang nghe điện thoại Chỉ Huy
+        bool isListeningPhone = Night1CommanderPhone.Instance != null && Night1CommanderPhone.Instance.IsCallInProgress;
+        if ((PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused) || CCTVInteract.IsViewingCCTV || isListeningPhone || ReportSoldierInteractable.IsInspectingClipboard || ShiftReportClipboardInteractable.IsReadingClipboard || InspectionManualBookInteractable.IsReadingManual)
         {
             isMoving = false;
             isSprinting = false;
@@ -300,8 +311,56 @@ public class PlayerController : MonoBehaviour
 
         characterController.Move(velocity * Time.deltaTime);
 
+        // Chống rơi xuyên mặt đất / xuyên Terrain (tạo lớp sàn bảo vệ vô hạn dưới Terrain, không bao giờ lọt ra khỏi Map!)
+        PreventFallThroughTerrain();
+
         // Tự động kiểm tra bề mặt dưới chân (hỗ trợ cả MeshCollider cầu thang)
         CheckFootstepSurface();
+    }
+
+    private void PreventFallThroughTerrain()
+    {
+        if (characterController == null || !characterController.enabled) return;
+
+        if (isGrounded && transform.position.y > -5f)
+        {
+            lastSafeGroundedPos = transform.position;
+            hasSafeGroundedPos = true;
+        }
+
+        Terrain activeTerrain = Terrain.activeTerrain;
+        if (activeTerrain != null && activeTerrain.terrainData != null)
+        {
+            Vector3 tPos = activeTerrain.transform.position;
+            Vector3 tSize = activeTerrain.terrainData.size;
+            Vector3 p = transform.position;
+
+            // Chỉ kiểm tra khi Player nằm trong phạm vi X/Z của Terrain
+            if (p.x >= tPos.x && p.x <= tPos.x + tSize.x &&
+                p.z >= tPos.z && p.z <= tPos.z + tSize.z)
+            {
+                float terrainY = activeTerrain.SampleHeight(p) + tPos.y;
+                // Nếu chân Player tụt sâu dưới mặt Terrain -> đẩy ngay lên lại trên mặt đất (như Terrain dày vô hạn!)
+                if (p.y < terrainY - 0.15f)
+                {
+                    characterController.enabled = false;
+                    transform.position = new Vector3(p.x, terrainY + 0.08f, p.z);
+                    characterController.enabled = true;
+                    velocity.y = 0f;
+                    isGrounded = true;
+                    return;
+                }
+            }
+        }
+
+        // Lưới cứu hộ cuối cùng: nếu rơi lọt vực ngoài rìa map (y < -25m) -> đưa về vị trí đứng an toàn gần nhất
+        if (transform.position.y < -25f && hasSafeGroundedPos)
+        {
+            characterController.enabled = false;
+            transform.position = lastSafeGroundedPos + Vector3.up * 0.5f;
+            characterController.enabled = true;
+            velocity = Vector3.zero;
+        }
     }
 
     private void CheckFootstepSurface()
