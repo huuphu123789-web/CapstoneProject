@@ -230,14 +230,27 @@ public class RefugeeTruckArrivalCutscene : MonoBehaviour
                 if (lights[i] != null) lights[i].enabled = true;
             }
 
+            // Tự động nạp tiếng động cơ xe tải nếu Inspector chưa kéo tay
+            if (truckEngineClip == null)
+            {
+                truckEngineClip = Resources.Load<AudioClip>("Audio/TruckEngine");
+#if UNITY_EDITOR
+                if (truckEngineClip == null)
+                    truckEngineClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Nghia Asset/Scenes/sound/freesound_community-big-truck-engine-64992.mp3");
+#endif
+            }
+
             if (truckEngineClip != null)
             {
                 truckAudioSource = truckTransform.GetComponent<AudioSource>();
                 if (truckAudioSource == null) truckAudioSource = truckTransform.gameObject.AddComponent<AudioSource>();
-                truckAudioSource.spatialBlend = 0.6f;
+                truckAudioSource.spatialBlend = 0.25f;
+                truckAudioSource.minDistance = 8f;
+                truckAudioSource.maxDistance = 65f;
                 truckAudioSource.loop = true;
                 truckAudioSource.clip = truckEngineClip;
-                truckAudioSource.volume = 0.85f;
+                truckAudioSource.pitch = 1.06f;
+                truckAudioSource.volume = 0.72f;
                 truckAudioSource.Play();
             }
         }

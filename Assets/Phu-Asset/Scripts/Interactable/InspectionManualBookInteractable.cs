@@ -28,7 +28,8 @@ public class InspectionManualBookInteractable : Interactable
     private GameObject manualCanvasRoot;
     private RawImage leftPageRawImage;
     private RawImage rightPageRawImage;
-    private Texture2D[] manualPageTextures;
+    private Texture2D[] manualPageTexturesVi;
+    private Texture2D[] manualPageTexturesEn;
     private TextMeshProUGUI leftPageTitleTMP;
     private TextMeshProUGUI leftPageBodyTMP;
     private TextMeshProUGUI rightPageTitleTMP;
@@ -377,11 +378,13 @@ public class InspectionManualBookInteractable : Interactable
         Image spineImg = spine.AddComponent<Image>();
         spineImg.color = new Color(0.08f, 0.06f, 0.04f, 0.95f);
 
-        // Nạp 6 trang hình ảnh minh họa từ Resources/ManualBook/Page_1..6
-        manualPageTextures = new Texture2D[6];
+        // Nạp đủ 2 bộ 6 trang hình ảnh minh họa (Tiếng Việt: Page_1..6, Tiếng Anh: Page_EN_1..6)
+        manualPageTexturesVi = new Texture2D[6];
+        manualPageTexturesEn = new Texture2D[6];
         for (int i = 0; i < 6; i++)
         {
-            manualPageTextures[i] = Resources.Load<Texture2D>($"ManualBook/Page_{i + 1}");
+            manualPageTexturesVi[i] = Resources.Load<Texture2D>($"ManualBook/Page_{i + 1}");
+            manualPageTexturesEn[i] = Resources.Load<Texture2D>($"ManualBook/Page_EN_{i + 1}");
         }
 
         // Trang TRÁI (tràn gần full nửa trái màn hình)
@@ -393,7 +396,7 @@ public class InspectionManualBookInteractable : Interactable
             new Vector2(0.503f, 0.060f), new Vector2(0.994f, 0.992f));
 
         // Giữ dự phòng Text Page nếu vì lý do nào đó chưa có ảnh Resources
-        if (manualPageTextures[0] == null)
+        if (manualPageTexturesVi[0] == null && manualPageTexturesEn[0] == null)
         {
             leftPageRawImage.gameObject.SetActive(false);
             rightPageRawImage.gameObject.SetActive(false);
@@ -609,19 +612,24 @@ public class InspectionManualBookInteractable : Interactable
 
         int leftIdx = currentSpread * 2;
         int rightIdx = leftIdx + 1;
-        bool hasImages = manualPageTextures != null && leftIdx < manualPageTextures.Length && manualPageTextures[leftIdx] != null;
+        Texture2D[] activeSet = isVi ? manualPageTexturesVi : manualPageTexturesEn;
+        if (activeSet == null || leftIdx >= activeSet.Length || activeSet[leftIdx] == null)
+        {
+            activeSet = manualPageTexturesVi;
+        }
+        bool hasImages = activeSet != null && leftIdx < activeSet.Length && activeSet[leftIdx] != null;
 
         if (hasImages)
         {
             if (leftPageRawImage != null)
             {
                 leftPageRawImage.gameObject.SetActive(true);
-                leftPageRawImage.texture = manualPageTextures[leftIdx];
+                leftPageRawImage.texture = activeSet[leftIdx];
             }
-            if (rightPageRawImage != null && rightIdx < manualPageTextures.Length)
+            if (rightPageRawImage != null && rightIdx < activeSet.Length)
             {
                 rightPageRawImage.gameObject.SetActive(true);
-                rightPageRawImage.texture = manualPageTextures[rightIdx];
+                rightPageRawImage.texture = activeSet[rightIdx];
             }
         }
 

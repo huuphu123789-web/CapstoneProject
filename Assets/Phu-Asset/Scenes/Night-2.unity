@@ -15,11 +15,11 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.039215688, g: 0.05882353, b: 0.08627451, a: 1}
-  m_FogMode: 3
+  m_FogColor: {r: 0.30980393, g: 0.3764706, b: 0.4392157, a: 1}
+  m_FogMode: 1
   m_FogDensity: 0.04
   m_LinearFogStart: 0
-  m_LinearFogEnd: 300
+  m_LinearFogEnd: 15
   m_AmbientSkyColor: {r: 0.01774149, g: 0, b: 0.1981132, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
@@ -254,8 +254,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 0.06415099, g: 0.06039876, b: 0.06039876, a: 1}
-  m_Intensity: 3
+  m_Color: {r: 0.36078432, g: 0.47058824, b: 0.61960787, a: 1}
+  m_Intensity: 1
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -317,13 +317,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.48385274, y: 0.32600486, z: 0.20041837, w: 0.78704506}
-  m_LocalPosition: {x: 0, y: 90, z: 0}
+  m_LocalRotation: {x: 0.92387956, y: 0, z: 0, w: 0.38268343}
+  m_LocalPosition: {x: 90, y: 90, z: 90}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 39.12, y: 65.704, z: 54.417}
+  m_LocalEulerAnglesHint: {x: 135, y: 0, z: 0}
 --- !u!114 &410087042
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -520,7 +520,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -849,24 +849,7 @@ MonoBehaviour:
   guaranteedScareNPCs:
   - npcName: 
     isMutant: 1
-    npcPrefab: {fileID: 4479775500814061531, guid: 5d1c74e8a76714886a1f68ae457bfa47, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    autoGenerateBiometrics: 0
-    bodyTemperature: 0
-    radiationLevel: 0
-    heartRateBpm: 0
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: 
-    isMutant: 1
-    npcPrefab: {fileID: 8492643546129667111, guid: 252954708ce574774aaf54eff3a2726a, type: 3}
+    npcPrefab: {fileID: 3864642867541106480, guid: cfb49eabf29d64ef7ad2e0bc3a300f6d, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     autoGenerateBiometrics: 0
@@ -884,74 +867,6 @@ MonoBehaviour:
   - npcName: 
     isMutant: 1
     npcPrefab: {fileID: 2288981281749885502, guid: e7c210067f2d04e048a119d6b4042402, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    autoGenerateBiometrics: 0
-    bodyTemperature: 0
-    radiationLevel: 0
-    heartRateBpm: 0
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: 
-    isMutant: 1
-    npcPrefab: {fileID: 7132081985556088026, guid: 5c47530bcb2c04cff95c597390802f2f, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    autoGenerateBiometrics: 0
-    bodyTemperature: 0
-    radiationLevel: 0
-    heartRateBpm: 0
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: 
-    isMutant: 1
-    npcPrefab: {fileID: 7132081985556088026, guid: 5c47530bcb2c04cff95c597390802f2f, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    autoGenerateBiometrics: 0
-    bodyTemperature: 0
-    radiationLevel: 0
-    heartRateBpm: 0
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: 
-    isMutant: 1
-    npcPrefab: {fileID: 5821863374533921661, guid: 4c9391de3224e46618d08c92f4a1b792, type: 3}
-    cccdTexture: {fileID: 0}
-    surrenderConfirmTexture: {fileID: 0}
-    autoGenerateBiometrics: 0
-    bodyTemperature: 0
-    radiationLevel: 0
-    heartRateBpm: 0
-    dialogueOnArrive: 
-    defenseDialogues: []
-    dialogueOnApproved: 
-    dialogueOnDenied: 
-    voiceArriveClip: {fileID: 0}
-    defenseVoiceClips: []
-    voiceApproveClip: {fileID: 0}
-    voiceDenyClip: {fileID: 0}
-  - npcName: 
-    isMutant: 1
-    npcPrefab: {fileID: 8492643546129667111, guid: 252954708ce574774aaf54eff3a2726a, type: 3}
     cccdTexture: {fileID: 0}
     surrenderConfirmTexture: {fileID: 0}
     autoGenerateBiometrics: 0
@@ -1238,13 +1153,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1349118798}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 93.753, y: 0.257, z: 93.00782}
+  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+  m_LocalPosition: {x: 119.86, y: 0.257, z: 64.796}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
 --- !u!1 &1396126553
 GameObject:
   m_ObjectHideFlags: 0
@@ -1439,7 +1354,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1504792167}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.005033515, y: -0.99382144, z: 0.050742477, w: 0.09858437}
+  m_LocalRotation: {x: 0.19556215, y: -0.21680059, z: 0.044377346, w: 0.9553971}
   m_LocalPosition: {x: 108.66258, y: 1.8669988, z: 64.67675}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -1507,7 +1422,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6648543843507707290, guid: 48721660cafda40caa726f39d724b056, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 132.7
+      value: 117
       objectReference: {fileID: 0}
     - target: {fileID: 6648543843507707290, guid: 48721660cafda40caa726f39d724b056, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1515,7 +1430,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6648543843507707290, guid: 48721660cafda40caa726f39d724b056, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 87.807
+      value: 77
       objectReference: {fileID: 0}
     - target: {fileID: 6648543843507707290, guid: 48721660cafda40caa726f39d724b056, type: 3}
       propertyPath: m_LocalRotation.w
@@ -1608,7 +1523,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4943115503319448611, guid: 55503771946e041fe837616ffe1f446b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 98.7
+      value: 100
       objectReference: {fileID: 0}
     - target: {fileID: 4943115503319448611, guid: 55503771946e041fe837616ffe1f446b, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1616,7 +1531,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4943115503319448611, guid: 55503771946e041fe837616ffe1f446b, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 14
+      value: 30
       objectReference: {fileID: 0}
     - target: {fileID: 4943115503319448611, guid: 55503771946e041fe837616ffe1f446b, type: 3}
       propertyPath: m_LocalRotation.w

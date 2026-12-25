@@ -9,7 +9,7 @@ using UnityEngine.UI;
 [Serializable]
 public class LevelEntry
 {
-    [Tooltip("Tên Scene chính xác trong Build Settings (ví dụ: Night-1 (new), Night-2...)")]
+    [Tooltip("Tên Scene chính xác trong Build Settings (ví dụ: Night-1, Night-2...)")]
     public string sceneName;
 
     [Tooltip("Tiêu đề hiển thị trên màn hình Loading")]
@@ -116,7 +116,7 @@ public class LevelManager : MonoBehaviour
         {
             new LevelEntry
             {
-                sceneName = "Night-1 (new)",
+                sceneName = "Night-1",
                 displayTitle = "NIGHT 1 — THE BORDER POST",
                 subtitle = "Inspect every arrival. Trust nothing in the dark."
             },
@@ -151,18 +151,18 @@ public class LevelManager : MonoBehaviour
             return requestedScene;
         }
 
-        // Tự động chuyển tên cũ 'Night-1' sang 'Night-1 (new)' nếu 'Night-1' không có trong Build Settings
-        if (!string.IsNullOrEmpty(requestedScene) && requestedScene.Equals("Night-1", StringComparison.OrdinalIgnoreCase))
+        // Tự động chuyển tên cũ 'Night-1 (new)' sang 'Night-1' nếu file save cũ còn lưu tên cũ
+        if (!string.IsNullOrEmpty(requestedScene) && requestedScene.Equals("Night-1 (new)", StringComparison.OrdinalIgnoreCase))
         {
-            if (Application.CanStreamedLevelBeLoaded("Night-1 (new)"))
+            if (Application.CanStreamedLevelBeLoaded("Night-1"))
             {
-                return "Night-1 (new)";
+                return "Night-1";
             }
         }
 
-        if (Application.CanStreamedLevelBeLoaded("Night-1 (new)"))
+        if (Application.CanStreamedLevelBeLoaded("Night-1"))
         {
-            return "Night-1 (new)";
+            return "Night-1";
         }
 
         if (SceneManager.sceneCountInBuildSettings > 1)
@@ -208,7 +208,7 @@ public class LevelManager : MonoBehaviour
         EnsureDefaultLevels();
         string requested = !string.IsNullOrEmpty(firstLevelOverride)
             ? firstLevelOverride
-            : (levels.Count > 0 ? levels[0].sceneName : "Night-1 (new)");
+            : (levels.Count > 0 ? levels[0].sceneName : "Night-1");
         string target = ResolveLoadableSceneName(requested);
 
         SaveSlotManager.ClearContinueState();

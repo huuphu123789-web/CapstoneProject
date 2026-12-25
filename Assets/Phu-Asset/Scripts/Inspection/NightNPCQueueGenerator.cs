@@ -23,10 +23,38 @@ public static class NightNPCQueueGenerator
 
         public int normalCount = 6;
         public int mutantCount = 6;
+        public int minPaperCheckMutantsPerNight = 2;
+        public int minPaperCheckNormalsPerNight = 1;
         public bool firstNPCAlwaysNormal = true;
         public bool spreadGuaranteedScares = true;
         public int maxConsecutiveMutants = 3;
         public bool excludeAlreadyInspected = true;
+    }
+
+    private static readonly HashSet<string> PaperCheckNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "nguyen minh khoa", "claire beaumont", "do thanh tung", "tran mai linh",
+        "henri delacroix", "tran hoang nam", "nguyen thu ha",
+        "lucian lefevre", "pham quoc bao", "isabelle fontaine",
+        "sebastien girard", "oliver bennett", "le duc minh"
+    };
+
+    private static List<NPCInspectionProfile> FilterPaperCheckProfiles(List<NPCInspectionProfile> source)
+    {
+        List<NPCInspectionProfile> filtered = new List<NPCInspectionProfile>();
+        if (source == null) return filtered;
+        for (int i = 0; i < source.Count; i++)
+        {
+            NPCInspectionProfile p = source[i];
+            if (p == null) continue;
+            string key = GetProfileKey(p);
+            string display = (p.npcName ?? "").Trim();
+            if (PaperCheckNames.Contains(key) || PaperCheckNames.Contains(display))
+            {
+                filtered.Add(p);
+            }
+        }
+        return filtered;
     }
 
     // ================= QUẢN LÝ LỊCH SỬ NPC ĐÃ KIỂM TRA =================
@@ -134,25 +162,35 @@ public static class NightNPCQueueGenerator
             }
         }
 
-        // 3. Rút ngẫu nhiên phần Đột biến còn lại (TUYỆT ĐỐI không trùng trong Night & ưu tiên chưa kiểm tra ở Night trước)
+        // 3. Rút ngẫu nhiên phần Đột biến còn lại (đảm bảo mỗi Night có ít nhất 2 NPC giả giấy tờ PaperCheck ngẫu nhiên!)
         int neededMutants = Mathf.Max(0, targetMutants - guaranteedMutants);
-        List<NPCInspectionProfile> pickedMutants = PickUniqueProfiles(
-            srcMutants,
-            neededMutants,
-            isMutantFlag: true,
-            usedInThisNight,
-            inspectedHistory
-        );
+        List<NPCInspectionProfile> pickedMutants = new List<NPCInspectionProfile>();
+        int wantPaperMutants = Mathf.Min(neededMutants, Mathf.Max(0, cfg.minPaperCheckMutantsPerNight));
+        if (wantPaperMutants > 0)
+        {
+            List<NPCInspectionProfile> paperMutantSrc = FilterPaperCheckProfiles(srcMutants);
+            pickedMutants.AddRange(PickUniqueProfiles(paperMutantSrc, wantPaperMutants, isMutantFlag: true, usedInThisNight, inspectedHistory));
+        }
+        int remMutants = Mathf.Max(0, neededMutants - pickedMutants.Count);
+        if (remMutants > 0)
+        {
+            pickedMutants.AddRange(PickUniqueProfiles(srcMutants, remMutants, isMutantFlag: true, usedInThisNight, inspectedHistory));
+        }
 
-        // 4. Rút ngẫu nhiên phần Người thường còn lại (TUYỆT ĐỐI không trùng trong Night & ưu tiên chưa kiểm tra ở Night trước)
+        // 4. Rút ngẫu nhiên phần Người thường còn lại (đảm bảo mỗi Night có ít nhất 1 NPC giấy thật nhóm PaperCheck!)
         int neededNormals = Mathf.Max(0, targetNormals - guaranteedNormals);
-        List<NPCInspectionProfile> pickedNormals = PickUniqueProfiles(
-            srcNormals,
-            neededNormals,
-            isMutantFlag: false,
-            usedInThisNight,
-            inspectedHistory
-        );
+        List<NPCInspectionProfile> pickedNormals = new List<NPCInspectionProfile>();
+        int wantPaperNormals = Mathf.Min(neededNormals, Mathf.Max(0, cfg.minPaperCheckNormalsPerNight));
+        if (wantPaperNormals > 0)
+        {
+            List<NPCInspectionProfile> paperNormalSrc = FilterPaperCheckProfiles(srcNormals);
+            pickedNormals.AddRange(PickUniqueProfiles(paperNormalSrc, wantPaperNormals, isMutantFlag: false, usedInThisNight, inspectedHistory));
+        }
+        int remNormals = Mathf.Max(0, neededNormals - pickedNormals.Count);
+        if (remNormals > 0)
+        {
+            pickedNormals.AddRange(PickUniqueProfiles(srcNormals, remNormals, isMutantFlag: false, usedInThisNight, inspectedHistory));
+        }
 
         // 5. Xáo trộn thông minh (Smart Shuffle) đảm bảo nhịp kinh dị
         result = BuildPacedQueue(

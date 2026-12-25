@@ -267,10 +267,13 @@ public class EquipmentPickup : Interactable
             FlashlightController fController = null;
             GameObject player = GameObject.FindWithTag("Player");
             if (player != null) fController = player.GetComponentInChildren<FlashlightController>(true);
-            if (fController == null) fController = FindAnyObjectByType<FlashlightController>();
+            if (fController == null) fController = FindAnyObjectByType<FlashlightController>(FindObjectsInactive.Include);
 
             if (fController != null)
             {
+                // Đảm bảo bật lại FlashlightController nếu bị tắt khi đi ngủ ở Night trước
+                if (!fController.gameObject.activeSelf) fController.gameObject.SetActive(true);
+                fController.enabled = true;
                 // Nhặt đèn pin ở trạng thái TẮT; người chơi tự bấm phím F khi muốn bật
                 fController.EquipFlashlight(turnOnImmediately: false);
                 Debug.Log("[EquipmentPickup] Đã nhặt ĐÈN PIN (đang tắt). Nhấn phím F để bật/tắt.");

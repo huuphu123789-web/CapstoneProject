@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class AudioManager : MonoBehaviour
@@ -41,6 +43,18 @@ public class AudioManager : MonoBehaviour
     public AudioClip buttonHoverSFX;
     public AudioClip buttonclickSFX;
 
+    [Header("Per-Scene BGM (Tự động đổi nhạc theo Scene khi dùng DontDestroyOnLoad)")]
+    [Tooltip("Nhạc nền cho Night-1 và Night-2 (kéo BGM_MountainForest_Mist vào đây)")]
+    public AudioClip nightShiftMusic;
+    [Tooltip("Nhạc nền cho Night-3 (để trống sẽ dùng chung Night Shift Music)")]
+    public AudioClip night3Music;
+    [Tooltip("Nhạc nền cho Scene Good Ending (goodend)")]
+    public AudioClip goodEndingMusic;
+    [Tooltip("Thời gian chuyển mượt (fade) khi đổi nhạc nền giữa các Scene (giây)")]
+    public float musicFadeDuration = 1.2f;
+
+    private Coroutine musicFadeCoroutine;
+
     [Header("Ambient Wind")]
     public AudioClip windSound;
     [Range(0f, 1f)] public float windVolume = 0.45f;
@@ -58,6 +72,45 @@ public class AudioManager : MonoBehaviour
         DontDestroyOnLoad(gameObject); //*Giu Audio ton tai khi chuyen scene
 
         EnsureAudioSources();
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDestroy()
+    {
+        if (_instance == this)
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        AudioClip targetClip = GetMusicForScene(scene.name);
+        if (targetClip != null && (musicSource == null || musicSource.clip != targetClip || !musicSource.isPlaying))
+        {
+            PlayMusicWithFade(targetClip, musicFadeDuration);
+        }
+    }
+
+    private AudioClip GetMusicForScene(string sceneName)
+    {
+        string lower = (sceneName ?? "").ToLowerInvariant();
+        if (lower.Contains("goodend") || lower.Contains("ending"))
+        {
+            return goodEndingMusic != null ? goodEndingMusic : backgroundMusic;
+        }
+        if (lower.Contains("night-3") || lower.Contains("night 3") || lower.Contains("night3"))
+        {
+            if (night3Music != null) return night3Music;
+            if (nightShiftMusic != null) return nightShiftMusic;
+            return backgroundMusic;
+        }
+        if (lower.Contains("night"))
+        {
+            return nightShiftMusic != null ? nightShiftMusic : backgroundMusic;
+        }
+        return backgroundMusic;
     }
 
     private void EnsureAudioSources()
@@ -245,9 +298,54 @@ public class AudioManager : MonoBehaviour
     {
         if(clip == null) return;
         EnsureAudioSources();
+        if (musicFadeCoroutine != null)
+        {
+            StopCoroutine(musicFadeCoroutine);
+            musicFadeCoroutine = null;
+        }
+        musicSource.volume = 1f;
         musicSource.clip = clip;
         musicSource.loop = true;
         musicSource.Play();
+    }
+
+    public void PlayMusicWithFade(AudioClip clip, float fadeDuration = 1.2f)
+    {
+        if (clip == null) return;
+        EnsureAudioSources();
+        if (musicFadeCoroutine != null) StopCoroutine(musicFadeCoroutine);
+        musicFadeCoroutine = StartCoroutine(CrossfadeMusicRoutine(clip, Mathf.Max(0.1f, fadeDuration)));
+    }
+
+    private IEnumerator CrossfadeMusicRoutine(AudioClip nextClip, float duration)
+    {
+        float half = duration * 0.5f;
+        if (musicSource.isPlaying && musicSource.clip != null)
+        {
+            float startVol = musicSource.volume;
+            float t = 0f;
+            while (t < half)
+            {
+                t += Time.unscaledDeltaTime;
+                musicSource.volume = Mathf.Lerp(startVol, 0f, t / half);
+                yield return null;
+            }
+        }
+
+        musicSource.clip = nextClip;
+        musicSource.loop = true;
+        musicSource.volume = 0f;
+        musicSource.Play();
+
+        float tIn = 0f;
+        while (tIn < half)
+        {
+            tIn += Time.unscaledDeltaTime;
+            musicSource.volume = Mathf.Lerp(0f, 1f, tIn / half);
+            yield return null;
+        }
+        musicSource.volume = 1f;
+        musicFadeCoroutine = null;
     }
 
     public void PlaySFX(AudioClip clip)

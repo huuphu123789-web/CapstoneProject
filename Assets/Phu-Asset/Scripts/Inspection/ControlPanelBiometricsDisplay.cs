@@ -280,22 +280,25 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
 
         if (useDigitalTempRadScreens)
         {
-            if (tempGauge != null)
+            Transform existingTempScreen = FindExistingScreen("Temperature_Screen");
+            Transform effectiveTempParent = tempGauge != null ? tempGauge : (existingTempScreen != null ? existingTempScreen.parent : null);
+            if (effectiveTempParent != null)
             {
-                // Ẩn chữ analog cũ TempReadout để không đè lên màn hình điện tử Temperature_Screen
-                Transform oldTempTxt = tempGauge.Find("TempReadout");
+                Transform oldTempTxt = effectiveTempParent.Find("TempReadout");
                 if (oldTempTxt != null) oldTempTxt.gameObject.SetActive(false);
 
-                BuildBarMonitorScreen(tempGauge, temperatureNeedle, "Temperature_Screen", "Temperature_Value_Text", "--- °C",
+                BuildBarMonitorScreen(effectiveTempParent, temperatureNeedle, "Temperature_Screen", "Temperature_Value_Text", "--- °C",
                     ref tempTexture, ref tempPixels, ref tempMaterial, ref tempScreenQuad, ref tempReadout);
             }
-            if (radGauge != null)
+
+            Transform existingRadScreen = FindExistingScreen("Radiation_Screen");
+            Transform effectiveRadParent = radGauge != null ? radGauge : (existingRadScreen != null ? existingRadScreen.parent : null);
+            if (effectiveRadParent != null)
             {
-                // Ẩn chữ analog cũ RadReadout để không đè lên màn hình điện tử Radiation_Screen
-                Transform oldRadTxt = radGauge.Find("RadReadout");
+                Transform oldRadTxt = effectiveRadParent.Find("RadReadout");
                 if (oldRadTxt != null) oldRadTxt.gameObject.SetActive(false);
 
-                BuildBarMonitorScreen(radGauge, radiationNeedle, "Radiation_Screen", "Radiation_Value_Text", "--- mSv",
+                BuildBarMonitorScreen(effectiveRadParent, radiationNeedle, "Radiation_Screen", "Radiation_Value_Text", "--- mSv",
                     ref radTexture, ref radPixels, ref radMaterial, ref radScreenQuad, ref radReadout);
             }
         }
@@ -490,16 +493,19 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
             }
         }
 
-        // Vẽ thanh đo phân đoạn (16 vạch LED nằm ngang ở nửa dưới màn hình)
+        // Vẽ thanh đo phân đoạn (16 vạch LED to rõ + hiệu ứng quét sống động khi đang đo NPC)
         const int segCount = 16;
-        const int barLeft = 18;
-        const int barRight = ECG_W - 18;
-        const int barBottom = 20;
-        const int barTop = 52;
+        const int barLeft = 14;
+        const int barRight = ECG_W - 14;
+        const int barBottom = 16;
+        const int barTop = 62;
         int totalW = barRight - barLeft;
         int segStride = totalW / segCount;
         int segW = segStride - 3;
-        int litSegments = hasActiveNPC ? Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(normValue) * segCount), 1, segCount) : 0;
+        int litSegments = hasActiveNPC ? Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(normValue) * segCount), 2, segCount) : 0;
+
+        // Vạch quét sáng chạy qua các thanh LED đang bật để nhìn thấy máy đang đo liên tục
+        int scanSeg = hasActiveNPC ? (Mathf.FloorToInt(Time.time * (isRadiation ? 10f : 6f)) % Mathf.Max(1, litSegments)) : -1;
 
         for (int s = 0; s < segCount; s++)
         {
@@ -507,6 +513,16 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
             // Đổi màu cam/đỏ dần ở các vạch cao nếu gần ngưỡng nguy hiểm
             if (s < litSegments && !isAbnormal && s >= 12)
                 c = new Color32(245, 195, 65, 255);
+
+            // Làm sáng nhẹ vạch đang quét để thấy rõ màn hình đang hoạt động
+            if (s == scanSeg && s < litSegments)
+            {
+                c = new Color32(
+                    (byte)Mathf.Min(255, c.r + 55),
+                    (byte)Mathf.Min(255, c.g + 55),
+                    (byte)Mathf.Min(255, c.b + 55),
+                    255);
+            }
 
             int sx0 = barLeft + s * segStride;
             int sx1 = Mathf.Min(barRight, sx0 + segW);
@@ -663,7 +679,8 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
         activeBpm = profile.heartRateBpm;
 
         targetTempNorm = Mathf.Clamp01(Mathf.InverseLerp(28f, 45f, profile.bodyTemperature));
-        targetRadNorm = Mathf.Clamp01(Mathf.InverseLerp(0f, 10f, profile.radiationLevel));
+        // Thang phi tuyến cho Phóng xạ: người thường (0.1 - 0.35 mSv) vẫn hiện 3-4 vạch LED xanh rõ ràng, còn > 1.0 mSv nhảy vọt đỏ rực!
+        targetRadNorm = Mathf.Pow(Mathf.Clamp01(profile.radiationLevel / 5.0f), 0.55f);
         targetHeartNorm = Mathf.Clamp01(Mathf.InverseLerp(0f, 220f, profile.heartRateBpm));
 
         Color safeColor = new Color(0.30f, 0.98f, 0.48f, 1f);
@@ -730,8 +747,8 @@ public class ControlPanelBiometricsDisplay : MonoBehaviour
         currentRadNorm = Mathf.Lerp(currentRadNorm, targetRadNorm, dt);
         currentHeartNorm = Mathf.Lerp(currentHeartNorm, targetHeartNorm, dt);
 
-        float tempJitter = hasActiveNPC ? Mathf.Sin(Time.time * 7.5f) * 0.015f : 0f;
-        float radJitter = hasActiveNPC ? (Mathf.PerlinNoise(Time.time * 9f, 1.3f) - 0.5f) * (targetRadNorm > 0.25f ? 0.10f : 0.025f) : 0f;
+        float tempJitter = hasActiveNPC ? Mathf.Sin(Time.time * 6.5f) * 0.045f : 0f;
+        float radJitter = hasActiveNPC ? (Mathf.PerlinNoise(Time.time * 10f, 1.3f) - 0.5f) * (isRadAbnormal ? 0.16f : 0.08f) : 0f;
 
         if (useDigitalTempRadScreens)
         {

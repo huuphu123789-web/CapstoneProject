@@ -312,38 +312,37 @@ public class ShiftReportClipboardInteractable : Interactable
         int killed = gm.LastNightInnocentsKilled;
         int breaches = gm.LastNightBreaches;
 
-        string statusHex = (breaches == 0 && killed == 0) ? "#1A6B2F" : (breaches > 0 || killed > 0 ? "#A61C1C" : "#8A6200");
+        int humansExecuted = denied + killed;
+        string statusHex = (breaches == 0 && humansExecuted == 0) ? "#1A6B2F" : (breaches > 0 ? "#A61C1C" : "#8A6200");
 
         if (isVi)
         {
-            string status = (breaches == 0 && killed == 0)
+            string status = (breaches == 0 && humansExecuted == 0)
                 ? "AN TOÀN — HOÀN THÀNH TỐT"
-                : (breaches > 0 ? "CẢNH BÁO — CÓ ĐỘT BIẾN LỌT VÀO" : "LƯU Ý — BẮN NHẦM DÂN THƯỜNG");
+                : (breaches > 0 ? "CẢNH BÁO — CÓ ĐỘT BIẾN LỌT VÀO" : "LƯU Ý — XỬ BẮN NHẦM DÂN THƯỜNG");
 
             reportTMP.text =
                 $"<align=center><size=115%><b>BÁO CÁO CA TRỰC</b></size>\n<size=80%>{title}</size></align>\n" +
                 $"<align=center>──────────────</align>\n" +
-                $"• Người thật cứu: <b>{saved}</b>\n" +
-                $"• Đột biến chặn:  <b>{blocked}</b>\n" +
-                $"• Từ chối nhầm:   <b>{denied}</b>\n" +
-                $"• Bắn nhầm dân:   <b>{killed}</b>\n" +
-                $"• Đột biến lọt:   <b>{breaches}</b>\n" +
+                $"• Người thật cứu:   <b>{saved}</b>\n" +
+                $"• Đột biến chặn:    <b>{blocked}</b>\n" +
+                $"• Xử bắn nhầm dân:  <b>{humansExecuted}</b>\n" +
+                $"• Đột biến lọt:     <b>{breaches}</b>\n" +
                 $"<align=center>──────────────</align>\n" +
                 $"<align=center><size=85%><color={statusHex}><b>{status}</b></color></size></align>";
         }
         else
         {
-            string status = (breaches == 0 && killed == 0)
+            string status = (breaches == 0 && humansExecuted == 0)
                 ? "SECTOR SECURE — GOOD WORK"
-                : (breaches > 0 ? "WARNING — ANOMALY BREACH" : "CAUTION — CIVILIAN CASUALTY");
+                : (breaches > 0 ? "WARNING — ANOMALY BREACH" : "CAUTION — CIVILIAN EXECUTED");
 
             reportTMP.text =
                 $"<align=center><size=115%><b>SHIFT REPORT</b></size>\n<size=80%>{title}</size></align>\n" +
                 $"<align=center>──────────────</align>\n" +
                 $"• Humans Saved:    <b>{saved}</b>\n" +
                 $"• Mutants Stopped: <b>{blocked}</b>\n" +
-                $"• Humans Denied:   <b>{denied}</b>\n" +
-                $"• Innocents Shot:  <b>{killed}</b>\n" +
+                $"• Humans Executed: <b>{humansExecuted}</b>\n" +
                 $"• Mutant Breaches: <b>{breaches}</b>\n" +
                 $"<align=center>──────────────</align>\n" +
                 $"<align=center><size=85%><color={statusHex}><b>{status}</b></color></size></align>";
