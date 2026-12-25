@@ -614,16 +614,12 @@ public class GameOutcomeManager : MonoBehaviour
             // Lưu lại báo cáo đêm nay để sáng hôm sau (khi Player ngủ dậy ở Night tiếp theo) Report Soldier sẽ đưa tận tay!
             ArchiveCurrentNightForMorningReport();
 
-            // Nhắc Player quay về giường ngủ để sang đêm tiếp theo
-            if (NPCInspectionManager.instance != null)
-            {
-                bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
-                NPCInspectionManager.instance.ShowDialogue(
-                    isVi ? "Sĩ Quan" : "Officer",
-                    isVi ? "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
-                         : "Shift's over for tonight... Time to head back to bed and get some sleep.",
-                    4.5f, null);
-            }
+            // Nhắc Player quay về giường ngủ để sang đêm tiếp theo (phát luôn giọng lồng tiếng Player_ShiftOverSleep.wav!)
+            EquipmentPickup.PlayPlayerSelfLine(
+                "Assets/Phu-Asset/Audio/PlayerVoice/Player_ShiftOverSleep.wav",
+                "Shift's over for tonight... Time to head back to bed and get some sleep.",
+                "Hết ca trực đêm nay rồi... Về giường ngủ một giấc thôi."
+            );
         }
     }
 
@@ -642,16 +638,15 @@ public class GameOutcomeManager : MonoBehaviour
         string prevTitle = string.IsNullOrEmpty(LastNightTitle) ? "LAST NIGHT" : LastNightTitle;
         AddText(card.transform, isVi ? $"BÁO CÁO ĐÊM QUA — {prevTitle}" : $"LAST NIGHT'S REPORT — {prevTitle}", 34f, FontStyles.Bold, new Color(0.95f, 0.85f, 0.45f), 50f);
 
+        int lastExecuted = LastNightHumansDenied + LastNightInnocentsKilled;
         string stats = isVi
             ? $"Người thật đã cứu đêm qua:  <b>{LastNightHumansSaved}</b>   (Tổng: {TotalHumansSaved})\n" +
               $"Đột biến đã chặn đêm qua:   <b>{LastNightMutantsBlocked}</b>   (Tổng: {TotalMutantsBlocked})\n" +
-              $"Đuổi nhầm người thường:     <b>{LastNightHumansDenied}</b>\n" +
-              $"Bắn nhầm người vô tội:      <b>{LastNightInnocentsKilled}</b>   (Tổng: {TotalInnocentsKilled})\n" +
+              $"Xử bắn nhầm người thường:   <b>{lastExecuted}</b>\n" +
               $"Đột biến lọt vào căn cứ:    <b>{LastNightBreaches}</b>   (Tổng: {TotalBreaches})"
             : $"Real Humans Saved Last Night:  <b>{LastNightHumansSaved}</b>   (Total: {TotalHumansSaved})\n" +
               $"Anomalies Stopped Last Night:  <b>{LastNightMutantsBlocked}</b>   (Total: {TotalMutantsBlocked})\n" +
-              $"Citizens Wrongly Denied:       <b>{LastNightHumansDenied}</b>\n" +
-              $"Innocents Shot:                <b>{LastNightInnocentsKilled}</b>   (Total: {TotalInnocentsKilled})\n" +
+              $"Humans Executed:               <b>{lastExecuted}</b>\n" +
               $"Mutant Breaches:               <b>{LastNightBreaches}</b>   (Total: {TotalBreaches})";
 
         AddText(card.transform, stats, 22f, FontStyles.Normal, new Color(0.92f, 0.94f, 0.97f), 195f, TextAlignmentOptions.Left);
@@ -720,16 +715,15 @@ public class GameOutcomeManager : MonoBehaviour
         string sceneTitle = SceneManager.GetActiveScene().name.ToUpperInvariant();
         AddText(card.transform, isVi ? $"BÁO CÁO CA TRỰC — {sceneTitle}" : $"SHIFT REPORT — {sceneTitle}", 34f, FontStyles.Bold, new Color(0.95f, 0.85f, 0.45f), 50f);
 
+        int nightExecuted = NightHumansDenied + NightInnocentsKilled;
         string stats = isVi
             ? $"Người thật đã cứu đêm nay:  <b>{NightHumansSaved}</b>   (Tổng: {TotalHumansSaved})\n" +
               $"Đột biến đã chặn đêm nay:   <b>{NightMutantsBlocked}</b>   (Tổng: {TotalMutantsBlocked})\n" +
-              $"Đuổi nhầm người thường:     <b>{NightHumansDenied}</b>\n" +
-              $"Bắn nhầm người vô tội:      <b>{NightInnocentsKilled}</b>   (Tổng: {TotalInnocentsKilled})\n" +
+              $"Xử bắn nhầm người thường:   <b>{nightExecuted}</b>\n" +
               $"Đột biến lọt vào căn cứ:    <b>{NightBreaches}</b>   (Tổng: {TotalBreaches})"
             : $"Real Humans Saved Tonight:  <b>{NightHumansSaved}</b>   (Total: {TotalHumansSaved})\n" +
               $"Anomalies Stopped Tonight:  <b>{NightMutantsBlocked}</b>   (Total: {TotalMutantsBlocked})\n" +
-              $"Citizens Wrongly Denied:    <b>{NightHumansDenied}</b>\n" +
-              $"Innocents Shot:             <b>{NightInnocentsKilled}</b>   (Total: {TotalInnocentsKilled})\n" +
+              $"Humans Executed:            <b>{nightExecuted}</b>\n" +
               $"Mutant Breaches:            <b>{NightBreaches}</b>   (Total: {TotalBreaches})";
 
         AddText(card.transform, stats, 22f, FontStyles.Normal, new Color(0.92f, 0.94f, 0.97f), 195f, TextAlignmentOptions.Left);
@@ -997,13 +991,14 @@ public class GameOutcomeManager : MonoBehaviour
         }
         AddText(card.transform, story, 21f, FontStyles.Normal, new Color(0.92f, 0.92f, 0.92f), 110f);
 
+        int totalExecuted = TotalHumansDenied + TotalInnocentsKilled;
         string summary = isVi
             ? $"Tổng kết 3 Đêm:\n" +
               $"• Người thật đã cứu: <b>{TotalHumansSaved}</b> (Yêu cầu ≥ {minHumansSavedForGood})    • Đột biến đã chặn: <b>{TotalMutantsBlocked}</b>\n" +
-              $"• Đột biến lọt vào: <b>{TotalBreaches}</b> (Tối đa {maxBreachesForGood})    • Bắn nhầm dân thường: <b>{TotalInnocentsKilled}</b> (Tối đa {maxInnocentsKilledForGood})"
+              $"• Đột biến lọt vào: <b>{TotalBreaches}</b> (Tối đa {maxBreachesForGood})    • Xử bắn nhầm dân: <b>{totalExecuted}</b>"
             : $"3-Night Summary:\n" +
               $"• Humans Saved: <b>{TotalHumansSaved}</b> (Required ≥ {minHumansSavedForGood})    • Anomalies Stopped: <b>{TotalMutantsBlocked}</b>\n" +
-              $"• Mutant Breaches: <b>{TotalBreaches}</b> (Max {maxBreachesForGood})    • Innocents Shot: <b>{TotalInnocentsKilled}</b> (Max {maxInnocentsKilledForGood})";
+              $"• Mutant Breaches: <b>{TotalBreaches}</b> (Max {maxBreachesForGood})    • Humans Executed: <b>{totalExecuted}</b>";
         AddText(card.transform, summary, 20f, FontStyles.Normal, new Color(0.82f, 0.86f, 0.90f), 115f);
 
         GameObject btnRow = CreateButtonRow(card.transform);

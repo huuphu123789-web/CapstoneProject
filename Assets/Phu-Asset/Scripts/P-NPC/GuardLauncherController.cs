@@ -395,7 +395,9 @@ public class GuardLauncherController : MonoBehaviour
         trailObj.transform.localPosition = new Vector3(0f, 0f, -0.3f);
 
         ParticleSystem ps = trailObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
+        main.playOnAwake = false;
         main.duration = 5f;
         main.loop = true;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
@@ -437,6 +439,7 @@ public class GuardLauncherController : MonoBehaviour
         sizeLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.2f));
 
         ApplyURPParticleMaterial(ps, additive: false);
+        ps.Play();
 
         return rocketRoot;
     }
@@ -448,7 +451,9 @@ public class GuardLauncherController : MonoBehaviour
         blast.transform.rotation = Quaternion.LookRotation(dir);
 
         ParticleSystem ps = blast.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
+        main.playOnAwake = false;
         main.duration = 0.3f;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.38f);
@@ -466,6 +471,7 @@ public class GuardLauncherController : MonoBehaviour
         shape.radius = 0.12f;
 
         ApplyURPParticleMaterial(ps, additive: true);
+        ps.Play();
         Destroy(blast, 1.2f);
     }
 
@@ -486,7 +492,9 @@ public class GuardLauncherController : MonoBehaviour
         GameObject fireObj = new GameObject("Fireball");
         fireObj.transform.SetParent(expRoot.transform, false);
         ParticleSystem firePs = fireObj.AddComponent<ParticleSystem>();
+        firePs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var fMain = firePs.main;
+        fMain.playOnAwake = false;
         fMain.duration = 0.5f;
         fMain.loop = false;
         fMain.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.85f);
@@ -521,12 +529,15 @@ public class GuardLauncherController : MonoBehaviour
         fSize.enabled = true;
         fSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.4f, 1f, 1.8f));
         ApplyURPParticleMaterial(firePs, additive: true);
+        firePs.Play();
 
         // 2. Tia lửa văng ra xung quanh (Sparks)
         GameObject sparkObj = new GameObject("Sparks");
         sparkObj.transform.SetParent(expRoot.transform, false);
         ParticleSystem sparkPs = sparkObj.AddComponent<ParticleSystem>();
+        sparkPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var sMain = sparkPs.main;
+        sMain.playOnAwake = false;
         sMain.duration = 0.4f;
         sMain.loop = false;
         sMain.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.25f);
@@ -541,12 +552,15 @@ public class GuardLauncherController : MonoBehaviour
         sShape.shapeType = ParticleSystemShapeType.Sphere;
         sShape.radius = 0.3f;
         ApplyURPParticleMaterial(sparkPs, additive: true);
+        sparkPs.Play();
 
         // 3. Đám khói đen bốc lên (Smoke)
         GameObject smokeObj = new GameObject("Smoke");
         smokeObj.transform.SetParent(expRoot.transform, false);
         ParticleSystem smokePs = smokeObj.AddComponent<ParticleSystem>();
+        smokePs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var smMain = smokePs.main;
+        smMain.playOnAwake = false;
         smMain.duration = 0.8f;
         smMain.loop = false;
         smMain.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.4f);
@@ -569,6 +583,7 @@ public class GuardLauncherController : MonoBehaviour
         );
         smCol.color = smg;
         ApplyURPParticleMaterial(smokePs, additive: false);
+        smokePs.Play();
 
         // 4. Chớp sáng vụ nổ (tự giảm dần)
         GameObject flashObj = new GameObject("ExplosionFlashLight");

@@ -21,13 +21,22 @@ public class FlashlightController : MonoBehaviour
     [Tooltip("Tự động cấu hình ánh sáng chuẩn giúp đèn xuyên qua sương mù và không bị URP cúp/ẩn đèn")]
     [SerializeField] private bool autoApplyOptimalSettings = true;
 
-    [Tooltip("Cường độ ánh sáng đèn pin (chuẩn 35 - 50 cho màn đêm có sương mù)")]
-    [Range(5f, 100f)]
-    public float intensity = 35f;
+    [Tooltip("Cường độ ánh sáng đèn pin khi chiếu xa xuyên sương mù")]
+    [Range(5f, 150f)]
+    public float intensity = 45f;
 
-    [Tooltip("Tầm chiếu xa (m) - Khuyên dùng 35 - 45m để xuyên sương mù Night-1 dễ dàng")]
-    [Range(10f, 80f)]
-    public float range = 35f;
+    [Tooltip("Tầm chiếu xa (m) - Khuyên dùng 50 - 70m để xuyên sương mù dày")]
+    [Range(10f, 120f)]
+    public float range = 55f;
+
+    [Tooltip("Tự động giảm nhẹ độ chói khi chiếu sát tường/bàn (< 3.2m), còn chiếu xa vẫn sáng rực xuyên sương mù!")]
+    public bool autoDimWhenClose = true;
+
+    [Tooltip("Khoảng cách bắt đầu giảm chói khi tiến sát vật thể (mét)")]
+    public float closeUpDistance = 4.5f;
+
+    [Tooltip("Cường độ dịu mắt khi đứng sát tường/bàn (để không bị trắng xóa)")]
+    public float closeUpIntensity = 2.0f;
 
     [Tooltip("Góc tỏa rộng của chùm sáng")]
     [Range(20f, 90f)]
@@ -50,6 +59,7 @@ public class FlashlightController : MonoBehaviour
     /// </summary>
     public Light GetFlashlightLight()
     {
+        // Nếu Light cũ thuộc Scene trước đã bị hủy khi chuyển Night -> xóa tham chiếu để tìm lại Light mới
         if (flashlight != null)
         {
             ApplyOptimalLightSettings(flashlight);
@@ -221,6 +231,26 @@ public class FlashlightController : MonoBehaviour
             (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused))
             return;
 
+        // Tự động điều chỉnh cường độ đèn pin theo bình phương khoảng cách (khử suy hao ánh sáng gần trong URP):
+        // Chiếu xa xuyên sương mù thì sáng tối đa, tới gần tường/bàn tự hạ êm xuống mức cực dịu không bao giờ cháy trắng!
+        if (autoDimWhenClose && flashlight != null && flashlight.enabled)
+        {
+            float targetIntensity = intensity;
+            float effectiveDist = Mathf.Max(closeUpDistance, 4.5f);
+            float effectiveClose = Mathf.Min(closeUpIntensity, 2.2f);
+            Ray ray = new Ray(flashlight.transform.position, flashlight.transform.forward);
+            if (Physics.SphereCast(ray, 0.25f, out RaycastHit hit, effectiveDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (!hit.collider.CompareTag("Player"))
+                {
+                    float t = Mathf.InverseLerp(0.4f, effectiveDist, hit.distance);
+                    // Dùng đường cong t*t để triệt tiêu độ chói ở cự ly 0.4m - 2.5m
+                    targetIntensity = Mathf.Lerp(effectiveClose, intensity, t * t);
+                }
+            }
+            flashlight.intensity = Mathf.Lerp(flashlight.intensity, targetIntensity, Time.deltaTime * 16f);
+        }
+
         // Tự động đồng bộ trạng thái sở hữu từ TaskManager
         if (!hasFlashlight && TaskManager.instance != null && TaskManager.instance.hasFlashlight)
         {
@@ -249,6 +279,10 @@ public class FlashlightController : MonoBehaviour
     /// </summary>
     public void EquipFlashlight(bool turnOnImmediately = true)
     {
+        // Đảm bảo FlashlightController luôn được bật lại sau khi chuyển từ Night 1 -> Night 2 -> Night 3 (BedInteractable tắt khi ngủ!)
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+        if (!enabled) enabled = true;
+
         hasFlashlight = true;
         Light flLight = GetFlashlightLight();
 

@@ -107,8 +107,11 @@ public class NPCScreamerBehavior : NPCBaseBehavior
     private int throwCount = 0;
     private bool isThrowingNow = false;
     private Transform cachedPlayerTarget;
+    private Transform cachedPlayerRoot;
     private Unity.Cinemachine.CinemachinePanTilt cachedPanTilt;
+    private Unity.Cinemachine.CinemachineBrain cachedCinemachineBrain;
     private Unity.Cinemachine.CinemachineCamera cachedCinemachineCam;
+    private float nextCamLookupTime = 0f;
     private Coroutine dutchRecoverCoroutine;
     private AudioSource runBackAudioSource;
 
@@ -337,12 +340,19 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
     private Transform GetPlayerRootTransform()
     {
+        if (cachedPlayerRoot != null) return cachedPlayerRoot;
+
         // Trả về đúng Transform chứa PlayerController / CharacterController (PlayerModel - object thực sự di chuyển!)
         PlayerController pc = FindAnyObjectByType<PlayerController>();
-        if (pc != null) return pc.transform;
+        if (pc != null)
+        {
+            cachedPlayerRoot = pc.transform;
+            return cachedPlayerRoot;
+        }
 
         GameObject playerObj = GameObject.FindWithTag("Player");
-        return playerObj != null ? playerObj.transform : (Camera.main != null ? Camera.main.transform : null);
+        cachedPlayerRoot = playerObj != null ? playerObj.transform : (Camera.main != null ? Camera.main.transform : null);
+        return cachedPlayerRoot;
     }
 
     private IEnumerator ExecuteThrowPlayerOnce(float currentReachDuration)
@@ -374,13 +384,13 @@ public class NPCScreamerBehavior : NPCBaseBehavior
         float curDutch = Mathf.Clamp(dutchTiltDegrees * mult, 10f, 48f);
 
         float elapsed = 0f;
+        if (shaker != null) shaker.Shake(Mathf.Max(0.1f, currentReachDuration), curShake * 0.4f);
         while (elapsed < currentReachDuration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, currentReachDuration));
             armReachWeight = Mathf.SmoothStep(0f, 1f, t);
 
-            if (shaker != null) shaker.Shake(0.08f, curShake * 0.45f * t);
             JoltCinemachineCamera(
                 Mathf.Sin(Time.time * 48f) * curJolt * 0.14f * t,
                 Mathf.Cos(Time.time * 55f) * curJolt * 0.12f * t
@@ -419,6 +429,7 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
         elapsed = 0f;
         float flightTime = Mathf.Max(0.4f, throwFlightDuration);
+        if (shaker != null) shaker.Shake(flightTime * 0.65f, curShake * 1.15f);
         while (elapsed < flightTime)
         {
             elapsed += Time.deltaTime;
@@ -437,7 +448,6 @@ public class NPCScreamerBehavior : NPCBaseBehavior
                 (Mathf.Cos(Time.time * 38f * mult) * curJolt * 5.5f) * Time.deltaTime * flightIntensity
             );
 
-            if (shaker != null && t < 0.65f) shaker.Shake(0.08f, curShake * 1.0f);
             yield return null;
         }
 
@@ -493,35 +503,40 @@ public class NPCScreamerBehavior : NPCBaseBehavior
 
     private void SetCinemachineDutch(float dutchAngle)
     {
-        bool applied = false;
-
-        // Ưu tiên đúng Virtual Camera đang Live trên CinemachineBrain
-        if (Camera.main != null)
+        // Dùng trực tiếp Virtual Camera đã cache (không quét Scene mỗi frame gây tụt FPS nặng!)
+        if (cachedCinemachineCam != null && cachedCinemachineCam.isActiveAndEnabled)
         {
-            var brain = Camera.main.GetComponent<Unity.Cinemachine.CinemachineBrain>();
-            if (brain != null && brain.ActiveVirtualCamera is Unity.Cinemachine.CinemachineCamera liveCam)
-            {
-                var lens = liveCam.Lens;
-                lens.Dutch = dutchAngle;
-                liveCam.Lens = lens;
-                cachedCinemachineCam = liveCam;
-                applied = true;
-            }
+            var lens = cachedCinemachineCam.Lens;
+            lens.Dutch = dutchAngle;
+            cachedCinemachineCam.Lens = lens;
+            return;
         }
 
-        if (!applied)
+        // Chỉ tìm lại tối đa 1 lần mỗi 0.5 giây nếu camera chưa có hoặc vừa đổi
+        if (Time.time < nextCamLookupTime && dutchAngle != 0f) return;
+        nextCamLookupTime = Time.time + 0.5f;
+
+        if (cachedCinemachineBrain == null && Camera.main != null)
         {
-            Unity.Cinemachine.CinemachineCamera[] activeCams = FindObjectsByType<Unity.Cinemachine.CinemachineCamera>(FindObjectsInactive.Exclude);
-            for (int i = 0; i < activeCams.Length; i++)
-            {
-                if (activeCams[i] != null && activeCams[i].isActiveAndEnabled)
-                {
-                    var lens = activeCams[i].Lens;
-                    lens.Dutch = dutchAngle;
-                    activeCams[i].Lens = lens;
-                    cachedCinemachineCam = activeCams[i];
-                }
-            }
+            cachedCinemachineBrain = Camera.main.GetComponent<Unity.Cinemachine.CinemachineBrain>();
+        }
+
+        if (cachedCinemachineBrain != null && cachedCinemachineBrain.ActiveVirtualCamera is Unity.Cinemachine.CinemachineCamera liveCam)
+        {
+            cachedCinemachineCam = liveCam;
+            var lens = liveCam.Lens;
+            lens.Dutch = dutchAngle;
+            liveCam.Lens = lens;
+            return;
+        }
+
+        Unity.Cinemachine.CinemachineCamera foundCam = FindAnyObjectByType<Unity.Cinemachine.CinemachineCamera>(FindObjectsInactive.Exclude);
+        if (foundCam != null && foundCam.isActiveAndEnabled)
+        {
+            cachedCinemachineCam = foundCam;
+            var lens = foundCam.Lens;
+            lens.Dutch = dutchAngle;
+            foundCam.Lens = lens;
         }
     }
 
@@ -691,15 +706,15 @@ public class NPCScreamerBehavior : NPCBaseBehavior
         }
 
         float elapsed = 0f;
+        if (shaker != null)
+        {
+            shaker.Shake(screamDuration, cameraShakeIntensity);
+        }
         while (elapsed < screamDuration)
         {
             elapsed += Time.deltaTime;
 
             // Vibrate & knock Cinemachine camera angle off-center violently
-            if (shaker != null)
-            {
-                shaker.Shake(0.12f, cameraShakeIntensity);
-            }
             JoltCinemachineCamera(
                 Mathf.Sin(Time.time * 46f) * cameraJoltDegrees * 4.5f * Time.deltaTime + Random.Range(-18f, 18f) * Time.deltaTime,
                 Mathf.Cos(Time.time * 52f) * cameraJoltDegrees * 3.5f * Time.deltaTime + Random.Range(-14f, 14f) * Time.deltaTime

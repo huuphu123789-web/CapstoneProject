@@ -1420,7 +1420,11 @@ public class NPCInspectionManager : MonoBehaviour
         }
 
         Animator anim = currentNPCObject.GetComponentInChildren<Animator>();
-        if (anim != null) anim.SetBool("isWalk", true);
+        if (anim != null)
+        {
+            anim.applyRootMotion = false;
+            anim.SetBool("isWalk", true);
+        }
 
         StartCoroutine(WaitForNPCArrivalRoutine(targetPos, currentAgent.speed));
 
@@ -1577,6 +1581,40 @@ public class NPCInspectionManager : MonoBehaviour
         StartDefenseDialogueLoop();
     }
 
+    private Texture2D ResolveLocalizedDocumentTexture(NPCInspectionProfile profile, bool isSurrender)
+    {
+        if (profile == null) return null;
+        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+
+        string rawName = (profile.npcPrefab != null && !string.IsNullOrEmpty(profile.npcPrefab.name))
+            ? profile.npcPrefab.name.Trim()
+            : (profile.npcName ?? "").Trim();
+        string cleanName = (profile.npcName ?? "").Trim();
+        string subFolder = isSurrender ? "SurrenderConfirm" : "CCCD";
+
+        if (!isVi)
+        {
+            // Ưu tiên nạp bộ ảnh Tiếng Anh từ Resources/PaperCheck_EN/ hoặc Assets/Phu-Asset/Textures/PaperCheck_EN/
+            Texture2D enTex = !string.IsNullOrEmpty(rawName) ? Resources.Load<Texture2D>($"PaperCheck_EN/{subFolder}/{rawName}") : null;
+            if (enTex == null && !string.IsNullOrEmpty(cleanName) && cleanName != rawName)
+                enTex = Resources.Load<Texture2D>($"PaperCheck_EN/{subFolder}/{cleanName}");
+            if (enTex == null && !string.IsNullOrEmpty(rawName))
+                enTex = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck_EN/{subFolder}/{rawName}.png");
+            if (enTex == null && !string.IsNullOrEmpty(cleanName) && cleanName != rawName)
+                enTex = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck_EN/{subFolder}/{cleanName}.png");
+            if (enTex != null) return enTex;
+        }
+        else
+        {
+            Texture2D viTex = !string.IsNullOrEmpty(rawName) ? LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/{subFolder}/{rawName}.png") : null;
+            if (viTex == null && !string.IsNullOrEmpty(cleanName) && cleanName != rawName)
+                viTex = LoadTextureFromPath($"Assets/Phu-Asset/Textures/PaperCheck/{subFolder}/{cleanName}.png");
+            if (viTex != null) return viTex;
+        }
+
+        return isSurrender ? profile.surrenderConfirmTexture : profile.cccdTexture;
+    }
+
     /// <summary>
     /// Mở/hiển thị giấy tờ của NPC hiện tại (lên 2 màn hình Secure Control Panel và/hoặc UI toàn màn hình)
     /// </summary>
@@ -1592,11 +1630,15 @@ public class NPCInspectionManager : MonoBehaviour
         bool displayedOnControlPanel = false;
         bool shouldOpenFullscreen = true;
 
+        // Tự động chọn bản giấy tờ Tiếng Việt hoặc Tiếng Anh theo ngôn ngữ hiện tại trong LocalizationManager
+        Texture2D cccdToDisplay = ResolveLocalizedDocumentTexture(currentProfile, isSurrender: false);
+        Texture2D surrenderToDisplay = ResolveLocalizedDocumentTexture(currentProfile, isSurrender: true);
+
         if (InspectionDeskInteractable.instance != null && InspectionDeskInteractable.instance.HasControlPanelScreens)
         {
             InspectionDeskInteractable.instance.DisplayDocumentsOnScreens(
-                currentProfile.cccdTexture,
-                currentProfile.surrenderConfirmTexture
+                cccdToDisplay,
+                surrenderToDisplay
             );
             displayedOnControlPanel = true;
             shouldOpenFullscreen = InspectionDeskInteractable.instance.alsoOpenFullscreenUI;
@@ -1605,8 +1647,8 @@ public class NPCInspectionManager : MonoBehaviour
         if (shouldOpenFullscreen && DocumentInspectionUI.instance != null)
         {
             DocumentInspectionUI.instance.OpenInspection(
-                currentProfile.cccdTexture,
-                currentProfile.surrenderConfirmTexture,
+                cccdToDisplay,
+                surrenderToDisplay,
                 currentProfile.npcName
             );
         }
@@ -1741,6 +1783,7 @@ public class NPCInspectionManager : MonoBehaviour
 
             dogBark.TriggerImageJumpscare(() =>
             {
+                GuardSoldierController.CommandAllReturnToPost();
                 StartCoroutine(MutantFleesRoutine());
             });
             return;
@@ -1884,22 +1927,40 @@ public class NPCInspectionManager : MonoBehaviour
                 baseBeh.enabled = false;
             }
 
-            // Hiệu ứng ngã gục xuống đất khi trúng đạn
-            Quaternion startRot = targetNPC.transform.rotation;
-            Quaternion fallRot = startRot * Quaternion.Euler(-85f, 0f, 0f);
-            Vector3 startPos = targetNPC.transform.position;
-            Vector3 fallPos = startPos + Vector3.up * 0.12f;
-
-            float t = 0f;
-            float fallDur = 0.42f;
-            while (t < fallDur && targetNPC != null)
+            // Kích hoạt Ragdoll vật lý tự nhiên khi trúng đạn (tự dựng khớp xương Humanoid + đẩy ngã theo hướng đạn bắn)
+            Vector3 shotDir = -targetNPC.transform.forward;
+            if (Camera.main != null)
             {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / fallDur);
-                float ease = u * u;
-                targetNPC.transform.rotation = Quaternion.Slerp(startRot, fallRot, ease);
-                targetNPC.transform.position = Vector3.Lerp(startPos, fallPos, ease);
-                yield return null;
+                shotDir = (targetNPC.transform.position - Camera.main.transform.position);
+                shotDir.y = 0.1f;
+            }
+
+            bool ragdollActivated = NPCRagdollHelper.ActivateRagdoll(targetNPC, shotDir, impactForce: 22f);
+
+            if (!ragdollActivated)
+            {
+                // Dự phòng nếu NPC không có bộ xương Humanoid: hiệu ứng ngã gục mượt như cũ
+                Quaternion startRot = targetNPC.transform.rotation;
+                Quaternion fallRot = startRot * Quaternion.Euler(-85f, 0f, 0f);
+                Vector3 startPos = targetNPC.transform.position;
+                Vector3 fallPos = startPos + Vector3.up * 0.12f;
+
+                float t = 0f;
+                float fallDur = 0.42f;
+                while (t < fallDur && targetNPC != null)
+                {
+                    t += Time.deltaTime;
+                    float u = Mathf.Clamp01(t / fallDur);
+                    float ease = u * u;
+                    targetNPC.transform.rotation = Quaternion.Slerp(startRot, fallRot, ease);
+                    targetNPC.transform.position = Vector3.Lerp(startPos, fallPos, ease);
+                    yield return null;
+                }
+            }
+            else
+            {
+                // Chờ một nhịp ngắn cho xác Ragdoll đổ gục tự nhiên xuống đất
+                yield return new WaitForSeconds(0.85f);
             }
         }
 

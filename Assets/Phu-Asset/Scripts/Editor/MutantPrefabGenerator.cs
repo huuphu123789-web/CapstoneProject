@@ -649,7 +649,7 @@ public static class MutantPrefabGenerator
     // CHUYỂN TOÀN BỘ MATERIAL TRONG SCENE NIGHT-1 (NEW) SANG OPAQUE (ĐỘC LẬP)
     // =========================================================================
     private const string Night1OpaqueFolder = "Assets/Phu-Asset/Materials/Night1_Opaque";
-    private const string Night1ScenePath = "Assets/Phu-Asset/Scenes/Night-1 (new).unity";
+    private const string Night1ScenePath = "Assets/Phu-Asset/Scenes/Night-1.unity";
     private const string AutoOpaqueSessionKey = "Night1New_OpaqueAndShadows_v2";
 
     [InitializeOnLoadMethod]
@@ -715,7 +715,7 @@ public static class MutantPrefabGenerator
     {
         if (!scene.IsValid()) return false;
         string n = scene.name.Trim().ToLower();
-        return n == "night-1 (new)" || n == "night 1 (new)" || n == "night-1(new)" || n == "night 1(new)";
+        return n == "night-1" || n == "night 1" || n == "night-1 (new)" || n == "night 1 (new)";
     }
 
     private static void EnsureOpaqueFolderExists()

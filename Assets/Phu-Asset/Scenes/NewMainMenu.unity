@@ -4517,6 +4517,7 @@ MonoBehaviour:
   rotationAxis: 2
   openAngleZ: 90
   openSpeed: 4
+  closeSound: {fileID: 0}
   localAudioSource: {fileID: 0}
 --- !u!4 &7881580152973722934
 Transform:
