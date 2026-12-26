@@ -41,10 +41,23 @@
 
 # OS generated files
 .DS_Store
+**/.DS_Store
 Thumbs.db
 .vscode/
+.idea/
 *.slnx
 .vs/
 # IDE and Local caches
 .local/
 .vsconfig
+/[P|p]rofiler[C|c]aptures/
+/[P|p]rofiler[C|c]aptures.meta
+Assets/_Recovery/
+Assets/_Recovery.meta
+
+# Local AI rules & personal config
+GEMINI.md
+.cursor/
+.claude/
+.env
+*.env
