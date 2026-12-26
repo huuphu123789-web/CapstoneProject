@@ -271,9 +271,9 @@ public class PlayerSpawnManager : MonoBehaviour
             if (flLight != null) flLight.enabled = false;
         }
 
-        // Trong scene Night-1 (new), tắt bóng đổ của các đèn phụ (Point/Spot) để tránh tràn Shadow Atlas và tối ưu FPS
+        // Trong scene Night-1, tắt bóng đổ của các đèn phụ (Point/Spot) để tránh tràn Shadow Atlas và tối ưu FPS
         string activeSceneLower = SceneManager.GetActiveScene().name.Trim().ToLower();
-        if (activeSceneLower == "night-1 (new)" || activeSceneLower == "night 1 (new)")
+        if (activeSceneLower == "night-1" || activeSceneLower == "night 1" || activeSceneLower == "night-1 (new)" || activeSceneLower == "night 1 (new)")
         {
             Light[] allLights = FindObjectsByType<Light>(FindObjectsInactive.Include);
             foreach (Light l in allLights)

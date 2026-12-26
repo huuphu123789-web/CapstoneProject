@@ -16,7 +16,16 @@ public class NPCFloatingBehavior : NPCBaseBehavior
     public AudioClip floatHumSound;   // Tiếng vi vu/u u lơ lửng
 
     [Header("=== Hiệu Ứng Bay Khi Bị Deny ===")]
-    [Tooltip("Thời gian bay lơ lửng vòng vòng trước khi bay lên trời (giây)")]
+    [Tooltip("Điểm đích trên không để NPC Floating bay tới (để trống sẽ tự tìm object tên FlyDestination trong Scene)")]
+    public Transform flyDestination;
+
+    [Tooltip("Thời gian bay tới điểm FlyDestination (giây)")]
+    public float flyToDestinationDuration = 2.0f;
+
+    [Tooltip("Thời gian lơ lửng tại FlyDestination (giây) trước khi bay vút lên trời nếu chưa bị tên lửa bắn nổ")]
+    public float hoverAtDestinationDuration = 2.5f;
+
+    [Tooltip("Thời gian bay lơ lửng vòng vòng dự phòng nếu không có FlyDestination (giây)")]
     public float circleDuration = 3.0f;
 
     [Tooltip("Bán kính vòng bay (mét)")]
@@ -34,6 +43,7 @@ public class NPCFloatingBehavior : NPCBaseBehavior
     private Vector3 originalLocalPos;
     private float soundTimer;
     private bool isFlyingAway = false;
+    private Coroutine flyAwayCoroutine;
 
     protected override void Start()
     {
@@ -82,7 +92,21 @@ public class NPCFloatingBehavior : NPCBaseBehavior
         isFlyingAway = true;
         isInspecting = false;
 
-        StartCoroutine(DenyFlyAwayRoutine(onFinished));
+        flyAwayCoroutine = StartCoroutine(DenyFlyAwayRoutine(onFinished));
+    }
+
+    /// <summary>
+    /// Gọi khi tên lửa của GuardLauncher bắn trúng NPC Floating trên không -> dừng bay ngay để phát nổ & tiêu diệt!
+    /// </summary>
+    public void TriggerShotDownByRocket()
+    {
+        isFlyingAway = false;
+        isInspecting = false;
+        if (flyAwayCoroutine != null)
+        {
+            StopCoroutine(flyAwayCoroutine);
+            flyAwayCoroutine = null;
+        }
     }
 
     private IEnumerator DenyFlyAwayRoutine(Action onFinished)
@@ -100,45 +124,104 @@ public class NPCFloatingBehavior : NPCBaseBehavior
         if (anim != null) anim.SetBool("isWalk", false);
 
         Vector3 startPos = moveRoot.position;
-        Vector3 orbitCenter = startPos - moveRoot.forward * (circleRadius * 0.6f);
-        Vector3 initialOffset = startPos - orbitCenter;
-        float startAngle = Mathf.Atan2(initialOffset.z, initialOffset.x);
-        float startRadius = new Vector2(initialOffset.x, initialOffset.z).magnitude;
+        Transform dest = ResolveFlyDestination();
 
-        // Giai đoạn 1: Bay lơ lửng vòng vòng và nâng dần độ cao
-        float elapsed = 0f;
-        while (elapsed < circleDuration)
+        if (dest != null)
         {
-            float t = elapsed / Mathf.Max(0.1f, circleDuration);
-            float currentRadius = Mathf.Lerp(startRadius, circleRadius, Mathf.SmoothStep(0f, 1f, t * 2f));
-            float angle = startAngle + t * circleTurns * Mathf.PI * 2f;
+            // Giai đoạn 1: Bay thẳng (có độ bồng bềnh nhẹ) tới điểm FlyDestination để người chơi nhìn rõ
+            Vector3 targetPos = dest.position;
+            float flyTime = Mathf.Max(0.25f, flyToDestinationDuration);
+            float elapsed = 0f;
 
-            float x = orbitCenter.x + Mathf.Cos(angle) * currentRadius;
-            float z = orbitCenter.z + Mathf.Sin(angle) * currentRadius;
-            float hoverY = startPos.y + Mathf.Lerp(0.4f, 2.2f, t) + Mathf.Sin(elapsed * floatSpeed * 1.4f) * 0.35f;
-
-            Vector3 nextPos = new Vector3(x, hoverY, z);
-            Vector3 moveDir = nextPos - moveRoot.position;
-            moveDir.y = 0f;
-            if (moveDir.sqrMagnitude > 0.0001f)
+            while (elapsed < flyTime)
             {
-                Quaternion targetRot = Quaternion.LookRotation(moveDir.normalized);
-                moveRoot.rotation = Quaternion.Slerp(moveRoot.rotation, targetRot, Time.deltaTime * 6f);
+                float t = Mathf.Clamp01(elapsed / flyTime);
+                float smoothT = Mathf.SmoothStep(0f, 1f, t);
+
+                Vector3 basePos = Vector3.Lerp(startPos, targetPos, smoothT);
+                // Nâng nhẹ hình vòng cung mềm và nhấp nhô lơ lửng
+                float arcLift = Mathf.Sin(t * Mathf.PI) * 0.65f;
+                float bob = Mathf.Sin(elapsed * floatSpeed * 1.4f) * 0.18f;
+                Vector3 nextPos = basePos + Vector3.up * (arcLift + bob);
+
+                Vector3 moveDir = nextPos - moveRoot.position;
+                moveDir.y = 0f;
+                if (moveDir.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(moveDir.normalized);
+                    moveRoot.rotation = Quaternion.Slerp(moveRoot.rotation, targetRot, Time.deltaTime * 6f);
+                }
+
+                moveRoot.position = nextPos;
+                elapsed += Time.deltaTime;
+                yield return null;
             }
 
-            moveRoot.position = nextPos;
-            elapsed += Time.deltaTime;
-            yield return null;
+            // Giai đoạn 1.5: Lơ lửng tại FlyDestination (hướng mặt về phía Player để dễ quan sát lúc tên lửa lao tới!)
+            Camera mainCam = Camera.main;
+            float hoverElapsed = 0f;
+            float hoverTime = Mathf.Max(0.2f, hoverAtDestinationDuration);
+            while (hoverElapsed < hoverTime)
+            {
+                float bob = Mathf.Sin(hoverElapsed * floatSpeed * 1.6f) * 0.28f;
+                moveRoot.position = targetPos + Vector3.up * bob;
+
+                if (mainCam != null)
+                {
+                    Vector3 lookDir = mainCam.transform.position - moveRoot.position;
+                    lookDir.y = 0f;
+                    if (lookDir.sqrMagnitude > 0.001f)
+                    {
+                        moveRoot.rotation = Quaternion.Slerp(moveRoot.rotation, Quaternion.LookRotation(lookDir.normalized), Time.deltaTime * 5f);
+                    }
+                }
+
+                hoverElapsed += Time.deltaTime;
+                yield return null;
+            }
+        }
+        else
+        {
+            // Dự phòng nếu Scene không có FlyDestination: bay vòng vòng như cũ
+            Vector3 orbitCenter = startPos - moveRoot.forward * (circleRadius * 0.6f);
+            Vector3 initialOffset = startPos - orbitCenter;
+            float startAngle = Mathf.Atan2(initialOffset.z, initialOffset.x);
+            float startRadius = new Vector2(initialOffset.x, initialOffset.z).magnitude;
+
+            float elapsed = 0f;
+            while (elapsed < circleDuration)
+            {
+                float t = elapsed / Mathf.Max(0.1f, circleDuration);
+                float currentRadius = Mathf.Lerp(startRadius, circleRadius, Mathf.SmoothStep(0f, 1f, t * 2f));
+                float angle = startAngle + t * circleTurns * Mathf.PI * 2f;
+
+                float x = orbitCenter.x + Mathf.Cos(angle) * currentRadius;
+                float z = orbitCenter.z + Mathf.Sin(angle) * currentRadius;
+                float hoverY = startPos.y + Mathf.Lerp(0.4f, 2.2f, t) + Mathf.Sin(elapsed * floatSpeed * 1.4f) * 0.35f;
+
+                Vector3 nextPos = new Vector3(x, hoverY, z);
+                Vector3 moveDir = nextPos - moveRoot.position;
+                moveDir.y = 0f;
+                if (moveDir.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(moveDir.normalized);
+                    moveRoot.rotation = Quaternion.Slerp(moveRoot.rotation, targetRot, Time.deltaTime * 6f);
+                }
+
+                moveRoot.position = nextPos;
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
         }
 
-        // Giai đoạn 2: Bay vút thẳng lên trời rồi biến mất
+        // Giai đoạn 2: Bay vút thẳng lên trời rồi biến mất (nếu không bị tên lửa hạ)
         Vector3 ascendStartPos = moveRoot.position;
         Vector3 initialScale = moveRoot.localScale;
-        elapsed = 0f;
+        float ascendElapsed = 0f;
 
-        while (elapsed < ascendDuration)
+        while (ascendElapsed < ascendDuration)
         {
-            float t = elapsed / Mathf.Max(0.1f, ascendDuration);
+            float t = ascendElapsed / Mathf.Max(0.1f, ascendDuration);
             float easeIn = t * t; // Tăng tốc dần khi lao lên trời
 
             Vector3 pos = ascendStartPos + Vector3.up * (ascendHeight * easeIn);
@@ -152,11 +235,35 @@ public class NPCFloatingBehavior : NPCBaseBehavior
                 moveRoot.localScale = Vector3.Lerp(initialScale, Vector3.zero, fadeT);
             }
 
-            elapsed += Time.deltaTime;
+            ascendElapsed += Time.deltaTime;
             yield return null;
         }
 
         onFinished?.Invoke();
+    }
+
+    private Transform ResolveFlyDestination()
+    {
+        if (flyDestination != null) return flyDestination;
+
+        GameObject found = GameObject.Find("FlyDestination");
+        if (found != null)
+        {
+            flyDestination = found.transform;
+            return flyDestination;
+        }
+
+        Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null && all[i].name.Equals("FlyDestination", StringComparison.OrdinalIgnoreCase))
+            {
+                flyDestination = all[i];
+                return flyDestination;
+            }
+        }
+
+        return null;
     }
 
     private void PlaySound(AudioClip clip, float volume = 1f)

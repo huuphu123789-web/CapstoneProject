@@ -71,6 +71,12 @@ public class PauseMenuController : MonoBehaviour
         // Đang bấm chọn phím mới trong tab Controls -> không đóng Pause Menu khi bấm ESC
         if (KeybindManager.IsRebinding) return;
 
+        // Đang mở (hoặc vừa bấm ESC đóng trong frame này) Sổ Hướng Dẫn -> không mở Pause Menu chồng lên
+        if (InspectionManualBookInteractable.IsReadingManual || InspectionManualBookInteractable.LastCloseFrame == Time.frameCount)
+        {
+            return;
+        }
+
         bool escapePressed = false;
 #if ENABLE_INPUT_SYSTEM
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)

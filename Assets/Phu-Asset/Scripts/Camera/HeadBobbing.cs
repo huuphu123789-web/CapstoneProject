@@ -31,6 +31,7 @@ public class HeadBobbing : MonoBehaviour
     private Vector3 defaultLocalPos;
     private float timer = 0f;
     private bool isHeadBobEnabled = true;
+    private float settingCheckTimer = 0f;
 
     void Start()
     {
@@ -66,8 +67,18 @@ public class HeadBobbing : MonoBehaviour
         if (PlayerHUDManager.instance != null && PlayerHUDManager.instance.isPaused)
             return;
 
-        // Check setting
-        isHeadBobEnabled = PlayerPrefs.GetInt("HeadBobbing", 1) == 1;
+        // Cache PlayerPrefs & PlayerController lookup (không đọc PlayerPrefs / FindAnyObjectByType mỗi frame)
+        settingCheckTimer -= Time.deltaTime;
+        if (settingCheckTimer <= 0f)
+        {
+            settingCheckTimer = 0.5f;
+            isHeadBobEnabled = PlayerPrefs.GetInt("HeadBobbing", 1) == 1;
+            if (playerController == null)
+            {
+                playerController = FindAnyObjectByType<PlayerController>();
+            }
+        }
+
         if (!isHeadBobEnabled)
         {
             transform.localPosition = Vector3.Lerp(transform.localPosition, defaultLocalPos, Time.deltaTime * returnSpeed);
@@ -75,11 +86,7 @@ public class HeadBobbing : MonoBehaviour
             return;
         }
 
-        if (playerController == null)
-        {
-            playerController = FindAnyObjectByType<PlayerController>();
-            if (playerController == null) return;
-        }
+        if (playerController == null) return;
 
         bool isMoving = playerController.IsMoving;
         bool isGrounded = playerController.IsGrounded;

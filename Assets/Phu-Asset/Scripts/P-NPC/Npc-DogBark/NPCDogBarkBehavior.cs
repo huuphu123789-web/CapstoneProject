@@ -13,11 +13,11 @@ using UnityEngine;
 public class NPCDogBarkBehavior : NPCBaseBehavior
 {
     [Header("=== CẤU HÌNH TIẾNG CHÓ SỦA ===")]
-    [Tooltip("Nếu true: Chó sủa > 3 tiếng (4-6 tiếng) và là quái vật. Nếu false: Chó sủa 1-3 tiếng (người an toàn)")]
-    public bool isMutant = false;
+    [Tooltip("Luôn là quái vật đột biến để chú chó sủa dữ dội (4-6 tiếng) ngay khi tới bốt gác")]
+    public bool isMutant = true;
 
-    [Tooltip("Tự động ngẫu nhiên chọn người thường (1-3 tiếng sủa) hay quái vật (> 3 tiếng sủa) khi sinh ra")]
-    public bool randomizeOnStart = true;
+    [Tooltip("Tắt để NPC DogBark luôn bị chó phát hiện và sủa dồn dập (4-6 tiếng) ngay lập tức")]
+    public bool randomizeOnStart = false;
 
     [Tooltip("Số tiếng sủa chính xác (nếu để 0 sẽ tự động ngẫu nhiên theo trạng thái isMutant)")]
     public int barkCount = 0;
@@ -66,25 +66,13 @@ public class NPCDogBarkBehavior : NPCBaseBehavior
     {
         base.Start();
 
-        // 1. Xác định trạng thái người thường hay đột biến
-        if (randomizeOnStart)
-        {
-            isMutant = (Random.value > 0.45f); // ~55% tỷ lệ đột biến
-        }
+        // 1. Luôn đảm bảo NPC DogBark là đột biến để chó sủa dữ dội ngay khi tới điểm kiểm tra
+        isMutant = true;
 
-        // 2. Tính số tiếng sủa tương ứng
-        if (barkCount <= 0)
+        // 2. Tính số tiếng sủa dồn dập (4-6 tiếng)
+        if (barkCount < 4)
         {
-            if (isMutant)
-            {
-                // Quái vật -> Chó sủa nhiều hơn 3 tiếng (4, 5 hoặc 6 tiếng)
-                barkCount = Random.Range(4, 7);
-            }
-            else
-            {
-                // Người an toàn -> Chó sủa từ 1 đến 3 tiếng
-                barkCount = Random.Range(1, 4);
-            }
+            barkCount = Random.Range(4, 7);
         }
 
         // 3. Tìm hoặc tạo vị trí nguồn phát tiếng sủa của chú chó
@@ -123,8 +111,8 @@ public class NPCDogBarkBehavior : NPCBaseBehavior
     {
         base.OnInspectionStarted();
 
-        // Nếu trong Scene có chú chó tuần tra (DogCompanionController) -> gọi chó chạy nhanh tới sủa!
-        DogCompanionController dog = DogCompanionController.instance ?? FindAnyObjectByType<DogCompanionController>();
+        // Nếu trong Scene có chó tuần tra (DogCompanionController) -> gọi chú chó gần nhất chạy nhanh tới sủa!
+        DogCompanionController dog = DogCompanionController.GetNearestDog(transform.position) ?? FindAnyObjectByType<DogCompanionController>();
         if (dog != null)
         {
             isDogBarking = true;

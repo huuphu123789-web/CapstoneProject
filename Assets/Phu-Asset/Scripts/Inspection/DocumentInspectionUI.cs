@@ -18,6 +18,8 @@ public class DocumentInspectionUI : MonoBehaviour
     public RawImage surrenderImage;
     public TextMeshProUGUI titleText;
     public TextMeshProUGUI hintText;
+    private TextMeshProUGUI cccdLabelTMP;
+    private TextMeshProUGUI surrLabelTMP;
 
     [Header("=== NÚT QUYẾT ĐỊNH TRÊN UI (TÙY CHỌN) ===")]
     public Button approveButton;
@@ -83,12 +85,27 @@ public class DocumentInspectionUI : MonoBehaviour
             surrenderImage.gameObject.SetActive(surrenderTex != null);
         }
 
+        bool isVi = LocalizationManager.Instance != null && LocalizationManager.Instance.IsVietnamese;
+
         if (titleText != null)
         {
-            titleText.text = string.IsNullOrEmpty(npcName)
-                ? "ENTRY DOCUMENTS INSPECTION"
-                : $"ENTRY DOCUMENTS - {npcName.ToUpper()}";
+            if (isVi)
+            {
+                titleText.text = string.IsNullOrEmpty(npcName)
+                    ? "KIỂM TRA GIẤY TỜ NHẬP CẢNH"
+                    : $"GIẤY TỜ NHẬP CẢNH — {npcName.ToUpper()}";
+            }
+            else
+            {
+                titleText.text = string.IsNullOrEmpty(npcName)
+                    ? "ENTRY DOCUMENTS INSPECTION"
+                    : $"ENTRY DOCUMENTS — {npcName.ToUpper()}";
+            }
         }
+        if (cccdLabelTMP != null)
+            cccdLabelTMP.text = isVi ? "GIẤY CĂN CƯỚC QUÂN NHÂN" : "MILITARY ID CARD";
+        if (surrLabelTMP != null)
+            surrLabelTMP.text = isVi ? "GIẤY XÁC NHẬN ĐẦU HÀNG" : "SURRENDER CONFIRMATION";
 
         if (inspectionPanel != null)
         {
@@ -239,13 +256,13 @@ public class DocumentInspectionUI : MonoBehaviour
         cccdLabelRT.pivot = new Vector2(0.5f, 0f);
         cccdLabelRT.anchoredPosition = new Vector2(0f, 8f);
         cccdLabelRT.sizeDelta = new Vector2(400f, 30f);
-        TextMeshProUGUI cccdLabel = cccdLabelGO.AddComponent<TextMeshProUGUI>();
-        cccdLabel.text = "NATIONAL ID CARD";
-        cccdLabel.fontSize = 18f;
-        cccdLabel.fontStyle = FontStyles.Bold;
-        cccdLabel.alignment = TextAlignmentOptions.Center;
-        cccdLabel.color = new Color(0.9f, 0.9f, 0.9f, 0.9f);
-        if (robotoFont != null) cccdLabel.font = robotoFont;
+        cccdLabelTMP = cccdLabelGO.AddComponent<TextMeshProUGUI>();
+        cccdLabelTMP.text = "MILITARY ID CARD";
+        cccdLabelTMP.fontSize = 18f;
+        cccdLabelTMP.fontStyle = FontStyles.Bold;
+        cccdLabelTMP.alignment = TextAlignmentOptions.Center;
+        cccdLabelTMP.color = new Color(0.9f, 0.9f, 0.9f, 0.9f);
+        if (robotoFont != null) cccdLabelTMP.font = robotoFont;
 
         GameObject cccdImgGO = new GameObject("CCCD_RawImage");
         cccdImgGO.transform.SetParent(cccdFrame.transform, false);
@@ -277,13 +294,13 @@ public class DocumentInspectionUI : MonoBehaviour
         surrLabelRT.pivot = new Vector2(0.5f, 0f);
         surrLabelRT.anchoredPosition = new Vector2(0f, 8f);
         surrLabelRT.sizeDelta = new Vector2(400f, 30f);
-        TextMeshProUGUI surrLabel = surrLabelGO.AddComponent<TextMeshProUGUI>();
-        surrLabel.text = "SURRENDER CONFIRMATION";
-        surrLabel.fontSize = 18f;
-        surrLabel.fontStyle = FontStyles.Bold;
-        surrLabel.alignment = TextAlignmentOptions.Center;
-        surrLabel.color = new Color(0.9f, 0.9f, 0.9f, 0.9f);
-        if (robotoFont != null) surrLabel.font = robotoFont;
+        surrLabelTMP = surrLabelGO.AddComponent<TextMeshProUGUI>();
+        surrLabelTMP.text = "SURRENDER CONFIRMATION";
+        surrLabelTMP.fontSize = 18f;
+        surrLabelTMP.fontStyle = FontStyles.Bold;
+        surrLabelTMP.alignment = TextAlignmentOptions.Center;
+        surrLabelTMP.color = new Color(0.9f, 0.9f, 0.9f, 0.9f);
+        if (robotoFont != null) surrLabelTMP.font = robotoFont;
 
         GameObject surrImgGO = new GameObject("Surrender_RawImage");
         surrImgGO.transform.SetParent(surrFrame.transform, false);

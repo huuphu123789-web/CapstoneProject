@@ -3460,6 +3460,7 @@ GameObject:
   - component: {fileID: 389299001419726756}
   - component: {fileID: 5368246758292189515}
   - component: {fileID: 4506476408231998951}
+  - component: {fileID: 8195000000000001010}
   m_Layer: 9
   m_Name: Maximilian Weber
   m_TagString: Untagged
@@ -12837,3 +12838,25 @@ Transform:
   - {fileID: 8479661852122915237}
   m_Father: {fileID: 6802648784490843409}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!195 &8195000000000001010
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2496624571353923311}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 2.4
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 180
+  m_StoppingDistance: 0.5
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4

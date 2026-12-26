@@ -94,7 +94,8 @@ public class CCTVInteract : Interactable
                 Destroy(extraListener);
             }
 
-            cctvCamera.enabled = cctvCamera.targetTexture != null;
+            // Tối ưu GPU: KHÔNG để CCTV Camera render toàn cảnh 3D 60 FPS liên tục khi chưa bật CCTV
+            cctvCamera.enabled = false;
         }
 
         // Ẩn Layer "Anomaly" khỏi MainCamera (mắt thường) và chỉ cho CCTV Camera nhìn thấy
@@ -121,12 +122,29 @@ public class CCTVInteract : Interactable
         SetCCTVState(!cctvActive);
     }
 
+    private float idlePreviewTimer = 0f;
+
     private void Update()
     {
         // Giữ tương thích ngược nếu có trigger zone riêng
         if (!cctvActive && playerInside && IsInteractKeyDown() && Time.frameCount != lastToggleFrame)
         {
             SetCCTVState(true);
+        }
+
+        // Nếu CCTV dùng RenderTexture và đang không bật toàn màn hình -> chỉ render preview 10 FPS khi Player đứng gần (<= 7m)
+        if (!cctvActive && cctvCamera != null && cctvCamera.targetTexture != null)
+        {
+            idlePreviewTimer += Time.deltaTime;
+            if (idlePreviewTimer >= 0.10f)
+            {
+                idlePreviewTimer = 0f;
+                Camera mainCam = Camera.main;
+                if (mainCam != null && (mainCam.transform.position - transform.position).sqrMagnitude <= 49f)
+                {
+                    cctvCamera.Render();
+                }
+            }
         }
     }
 

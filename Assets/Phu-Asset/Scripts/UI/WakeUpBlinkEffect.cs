@@ -52,9 +52,22 @@ public class WakeUpBlinkEffect : MonoBehaviour
     private static void TryPlayForScene(Scene scene)
     {
         string lower = scene.name.ToLowerInvariant();
-        if (string.IsNullOrEmpty(lower) || lower.Contains("menu") || lower.Contains("loading"))
+        bool isExcludedScene = string.IsNullOrEmpty(lower)
+                            || lower.Contains("menu")
+                            || lower.Contains("loading")
+                            || lower.Contains("goodend")
+                            || lower.Contains("badend")
+                            || lower.Contains("ending")
+                            || lower.Contains("cutscene");
+
+        if (isExcludedScene)
         {
             IsWakingUp = false;
+            if (activeInstance != null)
+            {
+                Destroy(activeInstance.gameObject);
+                activeInstance = null;
+            }
             return;
         }
 

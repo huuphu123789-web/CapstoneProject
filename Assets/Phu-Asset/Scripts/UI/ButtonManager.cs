@@ -1,7 +1,6 @@
 
 using System;
 using System.Collections;
-using BloodlinesUI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem.Controls;
@@ -25,7 +24,7 @@ public class ButtonManager : MonoBehaviour
    [Tooltip("Thời gian mở sáng dần màn hình khi vào Night-1 (giây)")]
    [SerializeField] private float fadeInDuration = 2.0f;
    [Tooltip("Tên scene cần nạp khi Play (để trống sẽ dùng build index 1)")]
-   [SerializeField] private string targetSceneName = "Night-1 (new)";
+   [SerializeField] private string targetSceneName = "Night-1";
 
 
     public static ButtonManager instance;
@@ -160,7 +159,7 @@ public class ButtonManager : MonoBehaviour
 
     public void StartGame()
     {
-        string sceneToLoad = !string.IsNullOrEmpty(targetSceneName) ? targetSceneName : "Night-1 (new)";
+        string sceneToLoad = !string.IsNullOrEmpty(targetSceneName) ? targetSceneName : "Night-1";
 
         // Nếu cả 3 ô Save đều đã có dữ liệu -> mở bảng hỏi người chơi muốn xóa ô nào để bắt đầu game mới
         if (SaveSlotManager.AreAllSlotsFull())

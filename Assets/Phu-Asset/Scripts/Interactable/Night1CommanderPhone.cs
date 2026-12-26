@@ -48,12 +48,12 @@ public class Night1CommanderPhone : Interactable
     public string speakerNameVI = "Chỉ Huy";
     public CommanderLine[] commanderLines;
 
-    [Header("=== CÂU TỰ NHỦ CỦA PLAYER SAU KHI CÚP MÁY (NHẮC LẤY SÚNG) ===")]
+    [Header("=== CÂU TỰ NHỦ CỦA PLAYER SAU KHI CÚP MÁY (NHẮC LẤY ĐÈN PIN) ===")]
     public bool playPlayerAfterCallLine = true;
     public string playerSpeakerNameEN = "Officer";
     public string playerSpeakerNameVI = "Sĩ Quan";
-    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... better grab my gun before the shift starts.";
-    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... đi lấy súng trước khi bắt đầu ca trực thôi.";
+    [TextArea(1, 3)] public string playerAfterCallEN = "Alright... I'd better go grab my flashlight before the shift starts.";
+    [TextArea(1, 3)] public string playerAfterCallVI = "Được rồi... Mình nên đi lấy đèn pin trước khi ca trực bắt đầu.";
     public AudioClip playerAfterCallClip;
     public float playerLineDelayAfterHangup = 0.55f;
 
@@ -68,6 +68,30 @@ public class Night1CommanderPhone : Interactable
 
     public bool HasCompletedCall => hasCompletedCall;
     public bool IsCallInProgress => isCallInProgress;
+
+    /// <summary>
+    /// Bỏ qua ngay lập tức cuộc gọi Chỉ Huy (dùng cho phím tắt test K / F1).
+    /// </summary>
+    public void SkipCallImmediately()
+    {
+        StopAllCoroutines();
+        isRinging = false;
+        isCallInProgress = false;
+        hasCompletedCall = true;
+        promptMessage = "";
+
+        if (ringAudioSource != null && ringAudioSource.isPlaying) ringAudioSource.Stop();
+        if (voiceAudioSource != null && voiceAudioSource.isPlaying) voiceAudioSource.Stop();
+
+        transform.localPosition = originalLocalPos;
+        transform.localRotation = originalLocalRot;
+
+        if (NPCInspectionManager.instance != null)
+        {
+            NPCInspectionManager.instance.HideDialogue();
+        }
+        Debug.Log("[Night1CommanderPhone] Đã bỏ qua nhanh cuộc gọi Chỉ Huy!");
+    }
 
     private const string AUDIO_FOLDER = "Assets/Phu-Asset/Audio/CommanderPhone/";
 
@@ -105,6 +129,16 @@ public class Night1CommanderPhone : Interactable
     {
         if (onlyInNight1 && !IsNight1Scene())
         {
+            hasCompletedCall = true;
+            promptMessage = "";
+            return;
+        }
+
+        // Nếu load lại từ Continue và người chơi đã nghe điện thoại trước đó -> bỏ qua, KHÔNG đổ chuông lại!
+        if (SaveSlotManager.IsContinuePhoneDone())
+        {
+            hasCompletedCall = true;
+            isRinging = false;
             promptMessage = "";
             return;
         }
@@ -289,6 +323,7 @@ public class Night1CommanderPhone : Interactable
         isCallInProgress = false;
         hasCompletedCall = true;
         promptMessage = allowReplayAfterFinished ? "Answer Phone" : "";
+        SaveSlotManager.SaveCurrentGame();
     }
 
     private void EnsureDefaultLines()
