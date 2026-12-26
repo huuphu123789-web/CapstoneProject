@@ -1482,6 +1482,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Button Manager
       objectReference: {fileID: 0}
+    - target: {fileID: 2120466032134274866, guid: 9337a40681cd64375a7349c0ccb80e90, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8015831259039866738, guid: 9337a40681cd64375a7349c0ccb80e90, type: 3}
       propertyPath: m_LocalPosition.x
       value: 940.1749

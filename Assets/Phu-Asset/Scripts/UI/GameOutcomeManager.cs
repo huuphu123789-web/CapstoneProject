@@ -71,6 +71,10 @@ public class GameOutcomeManager : MonoBehaviour
     public UnityEvent onGoodEndingTriggered;
     public UnityEvent onBadEndingTriggered;
 
+    [Header("=== GIAO DIỆN BẢNG ENDING (DARK UI PREFAB) ===")]
+    [Tooltip("Để trống sẽ tự động nạp Prefab tại Assets/Phu-Asset/Resources/UI/DarkUI_EndingCard.prefab")]
+    public EndingResultDarkUI endingCardPrefab;
+
     // Tổng chỉ số tích lũy qua cả 3 đêm
     public int TotalHumansSaved { get; private set; }
     public int TotalMutantsBlocked { get; private set; }
@@ -284,11 +288,74 @@ public class GameOutcomeManager : MonoBehaviour
                 Destroy(camPersists[i].gameObject);
             }
         }
+
+        // Tắt các script gameplay nặng nằm trong Map prefab (màn hình sinh trắc, CCTV, chó tuần tra...)
+        // vì cutscene goodend không cần chạy gameplay -> giúp cutscene mượt hơn rõ rệt!
+        ControlPanelBiometricsDisplay[] bioDisplays = FindObjectsByType<ControlPanelBiometricsDisplay>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < bioDisplays.Length; i++)
+        {
+            if (bioDisplays[i] != null) bioDisplays[i].enabled = false;
+        }
+
+        CCTVInteract[] cctvs = FindObjectsByType<CCTVInteract>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < cctvs.Length; i++)
+        {
+            if (cctvs[i] != null) cctvs[i].enabled = false;
+        }
+
+        DogCompanionController[] dogs = FindObjectsByType<DogCompanionController>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < dogs.Length; i++)
+        {
+            if (dogs[i] != null) dogs[i].enabled = false;
+        }
+
+        // Tối ưu mạnh tải GPU riêng cho cutscene goodend (Terrain + 1,145 MeshRenderer/hàng rào kẽm gai)
+        OptimizeGoodEndSceneForGPU();
+    }
+
+    /// <summary>
+    /// Giảm tải GPU (tam giác Terrain, cỏ, cây 3D xa, bóng thừa của 193 hàng rào kẽm gai, MSAA)
+    /// riêng trong Scene cutscene goodend để chạy mượt trên MacBook Pro 2019.
+    /// </summary>
+    private void OptimizeGoodEndSceneForGPU()
+    {
+        // 1. Giảm tải Terrain (goodend đang để heightmapPixelError = 5, detailDensity = 1 rất nặng GPU!)
+        Terrain[] terrains = Terrain.activeTerrains;
+        for (int i = 0; i < terrains.Length; i++)
+        {
+            Terrain t = terrains[i];
+            if (t == null) continue;
+            t.heightmapPixelError = Mathf.Max(t.heightmapPixelError, 22f);
+            t.detailObjectDensity = Mathf.Min(t.detailObjectDensity, 0.30f);
+            t.detailObjectDistance = Mathf.Min(t.detailObjectDistance, 22f);
+            t.treeDistance = Mathf.Min(t.treeDistance, 80f);
+            t.treeBillboardDistance = Mathf.Min(t.treeBillboardDistance, 18f);
+            t.treeMaximumFullLODCount = 15;
+            t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        // 2. Tắt CastShadows trên các hàng rào kẽm gai / chướng ngại vật lặp dày đặc (193 Prefab / 1,145 MeshRenderer!)
+        MeshRenderer[] allMR = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < allMR.Length; i++)
+        {
+            MeshRenderer mr = allMR[i];
+            if (mr == null) continue;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        // 3. Tắt MSAA và giới hạn tầm nhìn Camera chính của cutscene để giảm số lượng vật thể phải vẽ
+        Camera cam = Camera.main ?? FindAnyObjectByType<Camera>();
+        if (cam != null)
+        {
+            cam.allowMSAA = false;
+            if (cam.farClipPlane > 110f) cam.farClipPlane = 110f;
+        }
     }
 
     /// <summary>
     /// Phát giọng nói Chỉ Huy (Commander_GoodEnding.wav) + phụ đề điện ảnh phía dưới màn hình
-    /// ngay trên nền Cutscene 3D của Scene goodend, sau đó hiện bảng tổng kết Good Ending & nút Main Menu.
+    /// ngay trên nền Cutscene 3D của Scene goodend, sau đó tắt tiếng động cơ xe và hiện bảng tổng kết Dark UI.
     /// </summary>
     private IEnumerator PlayCommanderDialogueOverGoodEndSceneRoutine()
     {
@@ -297,12 +364,16 @@ public class GameOutcomeManager : MonoBehaviour
         Time.timeScale = 1f;
         AutoLoadEndingAudio();
 
+        // Cache danh sách AudioSource của riêng Scene goodend 1 LẦN DUY NHẤT (không quét Scene mỗi frame gây lag!)
+        AudioSource[] cachedSceneAudio = CollectCutsceneSceneAudioSources(null);
+        ApplyVolumeCap(cachedSceneAudio, 0.15f);
+
         // Chờ 1.2 giây để cutscene 3D goodend bắt đầu chạy mượt (đồng thời giảm sẵn tiếng động cơ xe ngay từ giây đầu)
         float introElapsed = 0f;
         while (introElapsed < 1.2f)
         {
             introElapsed += Time.unscaledDeltaTime;
-            DuckSceneAudioSources(null, 0.15f);
+            ApplyVolumeCap(cachedSceneAudio, 0.15f);
             yield return null;
         }
 
@@ -353,8 +424,10 @@ public class GameOutcomeManager : MonoBehaviour
         commanderVoiceSource.priority = 0;
         commanderVoiceSource.volume = 1.0f;
 
+        // Cập nhật lại cache (loại trừ commanderVoiceSource và AudioManager BGM)
+        cachedSceneAudio = CollectCutsceneSceneAudioSources(commanderVoiceSource);
+
         // Giảm nhỏ tiếng động cơ xe / âm thanh nền của Scene goodend xuống 12% trong suốt lúc Chỉ Huy nói
-        // (kể cả khi Timeline AudioTrack cố đẩy âm lượng lên lại) để giọng Chỉ Huy rõ ràng 100%
         if (goodEndingVoiceClip != null)
         {
             commanderVoiceSource.PlayOneShot(goodEndingVoiceClip, 1.0f);
@@ -365,17 +438,17 @@ public class GameOutcomeManager : MonoBehaviour
         while (speechElapsed < voiceWait)
         {
             speechElapsed += Time.unscaledDeltaTime;
-            DuckSceneAudioSources(commanderVoiceSource, 0.12f);
+            ApplyVolumeCap(cachedSceneAudio, 0.12f);
             yield return null;
         }
 
-        // Sau khi Chỉ Huy nói xong, giữ tiếng động cơ xe ở mức êm vừa phải (30%) để xem nốt cutscene
-        DuckSceneAudioSources(commanderVoiceSource, 0.30f);
+        // Sau khi Chỉ Huy nói xong, giữ tiếng động cơ xe ở mức êm vừa phải (28%) để xem nốt cutscene
+        ApplyVolumeCap(cachedSceneAudio, 0.28f);
 
         // Ẩn thanh phụ đề sau khi Chỉ Huy nói xong để người chơi thưởng thức nốt cutscene
         if (barGO != null) barGO.SetActive(false);
 
-        // Nếu trong scene goodend có PlayableDirector (Timeline) đang chạy -> chờ chạy đến hết duration (kể cả khi WrapMode = Hold) rồi mới hiện bảng báo cáo
+        // Nếu trong scene goodend có PlayableDirector (Timeline) đang chạy -> chờ chạy đến hết duration rồi mới hiện bảng báo cáo
         PlayableDirector director = FindAnyObjectByType<PlayableDirector>();
         if (director != null && director.duration > 0.1)
         {
@@ -383,43 +456,88 @@ public class GameOutcomeManager : MonoBehaviour
             while (director != null && director.state == PlayState.Playing && director.time < director.duration - 0.05 && safetyTimer < 60f)
             {
                 safetyTimer += Time.unscaledDeltaTime;
-                DuckSceneAudioSources(commanderVoiceSource, 0.30f);
+                ApplyVolumeCap(cachedSceneAudio, 0.28f);
                 yield return null;
             }
-            yield return new WaitForSecondsRealtime(0.8f);
+            yield return new WaitForSecondsRealtime(0.5f);
         }
         else
         {
             yield return new WaitForSecondsRealtime(2.0f);
         }
 
-        // Fade mờ nhẹ nền và hiện bảng tổng kết GOOD ENDING + nút về Main Menu
+        // Fade mờ nhẹ nền + giảm dần rồi TẮT HẲN tiếng động cơ xe trong Scene goodend trước khi hiện bảng tổng kết!
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         fullBg.raycastTarget = true;
+
+        float[] startVolumes = new float[cachedSceneAudio.Length];
+        for (int i = 0; i < cachedSceneAudio.Length; i++)
+        {
+            startVolumes[i] = cachedSceneAudio[i] != null ? cachedSceneAudio[i].volume : 0f;
+        }
 
         float fadeDur = 1.0f;
         float t = 0f;
         while (t < fadeDur)
         {
             t += Time.unscaledDeltaTime;
-            fullBg.color = new Color(0f, 0f, 0f, Mathf.Lerp(0f, 0.72f, Mathf.Clamp01(t / fadeDur)));
+            float p = Mathf.Clamp01(t / fadeDur);
+            fullBg.color = new Color(0f, 0f, 0f, Mathf.Lerp(0f, 0.76f, p));
+
+            // Fade tắt êm tiếng động cơ xe
+            for (int i = 0; i < cachedSceneAudio.Length; i++)
+            {
+                if (cachedSceneAudio[i] != null)
+                {
+                    cachedSceneAudio[i].volume = Mathf.Lerp(startVolumes[i], 0f, p);
+                }
+            }
             yield return null;
         }
-        fullBg.color = new Color(0f, 0f, 0f, 0.72f);
+        fullBg.color = new Color(0f, 0f, 0f, 0.76f);
+
+        // Tắt hẳn mọi AudioSource trong scene goodend (động cơ xe, SFX môi trường...) nhưng giữ nguyên nhạc nền Good Ending của AudioManager
+        for (int i = 0; i < cachedSceneAudio.Length; i++)
+        {
+            if (cachedSceneAudio[i] != null)
+            {
+                cachedSceneAudio[i].volume = 0f;
+                cachedSceneAudio[i].Stop();
+            }
+        }
+        if (director != null)
+        {
+            director.Pause();
+        }
 
         ShowFinalEndingCard(overlay.transform, isGoodEnding: true, failReasonCode: "", isVi: isVi);
     }
 
-    private void DuckSceneAudioSources(AudioSource excludeSource, float maxVolume)
+    private AudioSource[] CollectCutsceneSceneAudioSources(AudioSource excludeSource)
     {
         AudioSource[] allSources = FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude);
+        var list = new System.Collections.Generic.List<AudioSource>(allSources.Length);
+        GameObject audioMgrObj = AudioManager.instance != null ? AudioManager.instance.gameObject : null;
+
         for (int i = 0; i < allSources.Length; i++)
         {
             AudioSource src = allSources[i];
             if (src == null || src == excludeSource) continue;
             if (src.gameObject == gameObject) continue;
-            if (src.volume > maxVolume)
+            if (audioMgrObj != null && (src.gameObject == audioMgrObj || src.transform.IsChildOf(audioMgrObj.transform))) continue;
+            list.Add(src);
+        }
+        return list.ToArray();
+    }
+
+    private static void ApplyVolumeCap(AudioSource[] sources, float maxVolume)
+    {
+        if (sources == null) return;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            AudioSource src = sources[i];
+            if (src != null && src.volume > maxVolume)
             {
                 src.volume = maxVolume;
             }
@@ -955,6 +1073,43 @@ public class GameOutcomeManager : MonoBehaviour
 
     private void ShowFinalEndingCard(Transform parent, bool isGoodEnding, string failReasonCode, bool isVi)
     {
+        int totalExecuted = TotalHumansDenied + TotalInnocentsKilled;
+
+        // Ưu tiên dùng Prefab Dark UI (em có thể mở Prefab Assets/Phu-Asset/Resources/UI/DarkUI_EndingCard.prefab để chỉnh tay thoải mái!)
+        EndingResultDarkUI prefab = endingCardPrefab != null
+            ? endingCardPrefab
+            : Resources.Load<EndingResultDarkUI>("UI/DarkUI_EndingCard");
+
+        if (prefab != null)
+        {
+            EndingResultDarkUI cardUI = Instantiate(prefab, parent, false);
+            cardUI.Configure(
+                isGoodEnding: isGoodEnding,
+                failReasonCode: failReasonCode,
+                isVi: isVi,
+                totalSaved: TotalHumansSaved,
+                minSavedRequired: minHumansSavedForGood,
+                totalBlocked: TotalMutantsBlocked,
+                totalBreaches: TotalBreaches,
+                maxBreachesAllowed: maxBreachesForGood,
+                totalExecuted: totalExecuted,
+                onPlayAgain: () =>
+                {
+                    CloseOverlay();
+                    Time.timeScale = 1f;
+                    LevelManager.Instance.StartNewGame();
+                },
+                onMainMenu: () =>
+                {
+                    CloseOverlay();
+                    Time.timeScale = 1f;
+                    LevelManager.Instance.ReturnToMainMenu();
+                }
+            );
+            return;
+        }
+
+        // Fallback bằng code nếu Prefab chưa tồn tại
         Color cardBg = isGoodEnding
             ? new Color(0.06f, 0.11f, 0.09f, 0.98f)
             : new Color(0.12f, 0.05f, 0.05f, 0.98f);
@@ -991,7 +1146,6 @@ public class GameOutcomeManager : MonoBehaviour
         }
         AddText(card.transform, story, 21f, FontStyles.Normal, new Color(0.92f, 0.92f, 0.92f), 110f);
 
-        int totalExecuted = TotalHumansDenied + TotalInnocentsKilled;
         string summary = isVi
             ? $"Tổng kết 3 Đêm:\n" +
               $"• Người thật đã cứu: <b>{TotalHumansSaved}</b> (Yêu cầu ≥ {minHumansSavedForGood})    • Đột biến đã chặn: <b>{TotalMutantsBlocked}</b>\n" +
